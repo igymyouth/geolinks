@@ -1,0 +1,50 @@
+name: GeoLinks CI & Cloudflare Deploy
+
+on:
+  push:
+    branches: [main, master]
+    paths-ignore:
+      - "TODO.md"
+      - "README.md"
+  pull_request:
+
+jobs:
+  verify_and_deploy:
+    runs-on: ubuntu-latest
+    env:
+      HAS_CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN != '' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - run: npm ci
+
+      - name: Cache Astro & Vite Build Artifacts
+        uses: actions/cache@v4
+        with:
+          path: |
+            .astro
+            node_modules/.astro
+            node_modules/.vite
+          key: ${{ runner.os }}-astro-${{ hashFiles('package-lock.json', 'astro.config.mjs') }}-${{ github.sha }}
+          restore-keys: |
+            ${{ runner.os }}-astro-${{ hashFiles('package-lock.json', 'astro.config.mjs') }}-
+            ${{ runner.os }}-astro-
+
+      - run: npm run cf-typegen
+      - run: npm run check
+      - run: npm run typecheck
+      - run: npm run build
+      - run: npm test
+
+      - name: Deploy to Cloudflare Workers
+        if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master') && env.HAS_CF_TOKEN == 'true'
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: deploy

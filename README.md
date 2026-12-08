@@ -19,6 +19,8 @@ Official **Linktree-style Field Links hub**, **Geo-Dispatches Link Blog**, **Sho
 
 ```text
 geolinks/
+├── .github/workflows/
+│   └── ci-deploy.yml     # Verify (cf-typegen, check, typecheck, build, test) & CF Worker deploy on main
 ├── public/
 │   ├── _headers          # CSP, security headers & SVG cache policy
 │   ├── favicon.svg

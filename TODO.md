@@ -9,8 +9,8 @@
 - [x] Implement Linktree home (`/`), Chapter Linktree boards (`/c/[handle]`), Geo-Dispatches Link Blog (`/blog`, `/blog/[slug]`), RSS/JSON feeds (`/blog/rss.xml`, `/blog/feed.json`), shortlink resolver (`/s/[slug]`), and deterministic SVG QR generator (`/qr/[slug].svg` + `QrModal.astro`).
 - [x] Add privacy policy (`/privacy`), custom `/404`, and Workerd + mock GeoHive integration tests (`tests/build.test.mjs`).
 
-## Next Steps (Once GeoHive Milestone 7 Lands)
-- [ ] Provision Cloudflare Worker custom domain `links.i-gymyouth.org` (and optional short-domain route or `i-gymyouth.org/s/*` proxy if desired) plus Cloudflare Cache Rule for `s-maxage=`.
-- [ ] Add `.github/workflows/ci.yml` for `geolinks` (verify `cf-typegen`, `check`, `typecheck`, `build`, `test`, PR previews, and deploy on `main`).
+## Next Steps (Deployment & Edge Polish)
+- [ ] Add `CLOUDFLARE_API_TOKEN` & `CLOUDFLARE_ACCOUNT_ID` secrets to `igymyouth/geolinks` and bind custom domain `links.i-gymyouth.org` in Cloudflare Workers (plus Cache Rule for `s-maxage=`).
+- [x] Add [.github/workflows/ci-deploy.yml](.github/workflows/ci-deploy.yml) for `geolinks` (verify `cf-typegen`, `check`, `typecheck`, `build`, `test`, and deploy on `main`).
 - [ ] Wire optional Cloudflare Service Binding (`GEOHIVE`) in `wrangler.jsonc` so production Worker-to-Worker calls skip external TLS overhead.
 - [ ] Update `igymweb` navigation/footer or `igymweb.redirects` once `links.i-gymyouth.org` is live.
