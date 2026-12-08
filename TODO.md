@@ -10,7 +10,7 @@
 - [x] Add privacy policy (`/privacy`), custom `/404`, and Workerd + mock GeoHive integration tests (`tests/build.test.mjs`).
 
 ## Next Steps (Deployment & Edge Polish)
-- [ ] Add `CLOUDFLARE_API_TOKEN` & `CLOUDFLARE_ACCOUNT_ID` secrets to `igymyouth/geolinks` and bind custom domain `links.i-gymyouth.org` in Cloudflare Workers (plus Cache Rule for `s-maxage=`).
+- [x] Add `CLOUDFLARE_API_TOKEN` & `CLOUDFLARE_ACCOUNT_ID` secrets to `igymyouth/geolinks` and bind custom domain `links.i-gymyouth.org` in Cloudflare Workers (live `200 OK` on `/`, `/blog`, `/qr/join.svg`).
 - [x] Add [.github/workflows/ci-deploy.yml](.github/workflows/ci-deploy.yml) for `geolinks` (verify `cf-typegen`, `check`, `typecheck`, `build`, `test`, and deploy on `main`).
 - [ ] Wire optional Cloudflare Service Binding (`GEOHIVE`) in `wrangler.jsonc` so production Worker-to-Worker calls skip external TLS overhead.
 - [ ] Update `igymweb` navigation/footer or `igymweb.redirects` once `links.i-gymyouth.org` is live.
