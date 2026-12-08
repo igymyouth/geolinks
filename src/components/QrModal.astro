@@ -1,0 +1,141 @@
+<dialog id="qr-dialog" class="qr-dialog" aria-labelledby="qr-dialog-title">
+  <div class="qr-dialog-head">
+    <div>
+      <p class="eyebrow" style="margin-bottom: 0.3rem;">Survey QR Card</p>
+      <h3 id="qr-dialog-title" style="margin: 0; font-size: 1.35rem;">Share Link</h3>
+    </div>
+    <button type="button" class="btn btn-ghost btn-sm" id="qr-dialog-close" aria-label="Close QR dialog">
+      Close
+    </button>
+  </div>
+
+  <div class="qr-dialog-body">
+    <img id="qr-dialog-img" src="" alt="QR code preview" width="260" height="280" class="qr-preview-img" />
+    <p id="qr-dialog-url" class="mono qr-url-readout"></p>
+    <div class="qr-dialog-actions">
+      <button type="button" class="btn btn-primary btn-sm" id="qr-copy-btn">Copy Shortlink</button>
+      <a id="qr-download-btn" href="#" download="igym-qr.svg" class="btn btn-ghost btn-sm">Download SVG</a>
+    </div>
+  </div>
+</dialog>
+
+<script>
+  const dialog = document.getElementById("qr-dialog") as HTMLDialogElement | null;
+  const titleEl = document.getElementById("qr-dialog-title");
+  const imgEl = document.getElementById("qr-dialog-img") as HTMLImageElement | null;
+  const urlEl = document.getElementById("qr-dialog-url");
+  const copyBtn = document.getElementById("qr-copy-btn") as HTMLButtonElement | null;
+  const downloadBtn = document.getElementById("qr-download-btn") as HTMLAnchorElement | null;
+  const closeBtn = document.getElementById("qr-dialog-close");
+
+  let activeShortUrl = "";
+
+  document.addEventListener("click", async (event) => {
+    const target = event.target as HTMLElement | null;
+    if (!target) return;
+
+    const copyTrigger = target.closest<HTMLElement>("[data-copy-shortlink]");
+    if (copyTrigger) {
+      const path = copyTrigger.getAttribute("data-copy-shortlink") || "";
+      const fullUrl = path.startsWith("http") ? path : `${window.location.origin}${path}`;
+      try {
+        await navigator.clipboard.writeText(fullUrl);
+        const orig = copyTrigger.textContent;
+        copyTrigger.textContent = "Copied!";
+        setTimeout(() => {
+          copyTrigger.textContent = orig;
+        }, 1400);
+      } catch {
+        window.prompt("Copy shortlink:", fullUrl);
+      }
+      return;
+    }
+
+    const qrTrigger = target.closest<HTMLElement>("[data-qr-slug]");
+    if (qrTrigger && dialog && imgEl && titleEl && urlEl && downloadBtn) {
+      const slug = qrTrigger.getAttribute("data-qr-slug") || "";
+      const label = qrTrigger.getAttribute("data-qr-title") || slug;
+      const qrSrc = `/qr/${encodeURIComponent(slug)}.svg`;
+      if (slug === "profile-global") {
+        activeShortUrl = `${window.location.origin}/`;
+      } else if (slug.startsWith("profile-")) {
+        activeShortUrl = `${window.location.origin}/c/${encodeURIComponent(slug.slice("profile-".length))}`;
+      } else {
+        activeShortUrl = `${window.location.origin}/s/${slug}`;
+      }
+      titleEl.textContent = label;
+      imgEl.src = qrSrc;
+      imgEl.alt = `QR code for ${label}`;
+      urlEl.textContent = activeShortUrl;
+      downloadBtn.href = qrSrc;
+      downloadBtn.setAttribute("download", `igym-${slug}-qr.svg`);
+      dialog.showModal();
+    }
+  });
+
+  copyBtn?.addEventListener("click", async () => {
+    if (!activeShortUrl) return;
+    try {
+      await navigator.clipboard.writeText(activeShortUrl);
+      copyBtn.textContent = "Copied!";
+      setTimeout(() => {
+        copyBtn.textContent = "Copy Shortlink";
+      }, 1400);
+    } catch {
+      window.prompt("Copy shortlink:", activeShortUrl);
+    }
+  });
+
+  closeBtn?.addEventListener("click", () => dialog?.close());
+  dialog?.addEventListener("click", (e) => {
+    if (e.target === dialog) dialog.close();
+  });
+</script>
+
+<style>
+  .qr-dialog {
+    border: 1px solid var(--line-strong);
+    background: var(--paper);
+    color: var(--ink);
+    padding: 1.5rem;
+    max-width: 400px;
+    width: calc(100% - 2rem);
+    box-shadow: 8px 8px 0 rgba(43, 29, 18, 0.18);
+  }
+  .qr-dialog::backdrop {
+    background: rgba(43, 26, 14, 0.58);
+    backdrop-filter: blur(2px);
+  }
+  .qr-dialog-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 1rem;
+    margin-bottom: 1rem;
+  }
+  .qr-dialog-body {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.9rem;
+    text-align: center;
+  }
+  .qr-preview-img {
+    width: 240px;
+    height: auto;
+    border: 1px solid var(--line);
+    background: var(--paper);
+  }
+  .qr-url-readout {
+    font-size: 0.8rem;
+    word-break: break-all;
+    margin: 0;
+    color: var(--ink-soft);
+  }
+  .qr-dialog-actions {
+    display: flex;
+    gap: 0.6rem;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+</style>

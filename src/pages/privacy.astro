@@ -1,0 +1,59 @@
+---
+import Layout from "../layouts/Layout.astro";
+
+export const prerender = true;
+---
+
+<Layout
+  title="Privacy Policy"
+  description="How I-GYM GeoLinks handles shortlink redirects, GeoHive public link feeds, QR generation, and visitor privacy."
+>
+  <section class="intro">
+    <div class="container">
+      <p class="eyebrow">Legal &amp; Privacy</p>
+      <h1>Privacy Policy</h1>
+      <p style="max-width: 60ch;">
+        How the International Geoscience Youth Movement (I-GYM) handles requests on{" "}
+        <code>links.i-gymyouth.org</code> (&ldquo;GeoLinks&rdquo;).
+      </p>
+      <p class="mono" style="font-size: 0.82rem; margin-bottom: 0;">
+        Last updated: December 9, 2026 ·{" "}
+        <a href="https://i-gymyouth.org/privacy" target="_blank" rel="noopener noreferrer">i-gymyouth.org/privacy</a> ·{" "}
+        <a href="https://geohive.i-gymyouth.org/privacy" target="_blank" rel="noopener noreferrer">geohive.i-gymyouth.org/privacy</a>
+      </p>
+    </div>
+  </section>
+
+  <section style="padding-block: clamp(2rem, 4vw, 3.25rem);">
+    <div class="container" style="max-width: 820px;">
+      <article class="card">
+        <h2>1. No User Accounts or Tracking Cookies</h2>
+        <p>
+          GeoLinks is a read-only public link directory, link blog, and shortlink resolver backed by{" "}
+          <a href="https://geohive.i-gymyouth.org" target="_blank" rel="noopener noreferrer">GeoHive</a>. GeoLinks does
+          not set advertising, behavioral, or cross-site tracking cookies, and does not require login.
+        </p>
+
+        <h2>2. Shortlinks &amp; QR Codes (<code>/s/&lt;slug&gt;</code>, <code>/qr/&lt;slug&gt;.svg</code>)</h2>
+        <p>
+          When you visit a GeoLinks shortlink, Cloudflare Workers resolves the destination URL from GeoHive&rsquo;s
+          published link registry and may record an aggregate, non-personal click counter per link slug. We do not store
+          visitor IP addresses, browser fingerprints, or personal profiles in GeoLinks link counters.
+        </p>
+
+        <h2>3. Youth &amp; Student Participation</h2>
+        <p>
+          I-GYM serves students worldwide. If you are under 16 years old (or under your jurisdiction&rsquo;s minimum
+          digital consent age), please follow any linked registration or application forms only with permission from a
+          parent, guardian, or supervising educator.
+        </p>
+
+        <h2>4. Infrastructure &amp; Contact</h2>
+        <p>
+          GeoLinks runs on Cloudflare Workers and loads typography from Google Fonts. For privacy inquiries or removal
+          requests, contact <a href="mailto:igymyouth@gmail.com">igymyouth@gmail.com</a>.
+        </p>
+      </article>
+    </div>
+  </section>
+</Layout>

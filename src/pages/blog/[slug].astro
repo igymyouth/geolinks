@@ -1,0 +1,118 @@
+---
+import Layout from "../../layouts/Layout.astro";
+import { getRuntimeEnv } from "../../lib/cf-env";
+import { extractDomain, fetchGeoLinksBundle, renderSafeMarkdown } from "../../lib/geohive";
+
+export const prerender = false;
+
+const env = await getRuntimeEnv();
+const slug = (Astro.params.slug || "").trim().toLowerCase();
+const bundle = await fetchGeoLinksBundle(env);
+const post = bundle.blogPosts.find((p) => p.slug === slug);
+
+if (!post) {
+  Astro.response.status = 404;
+} else {
+  Astro.response.headers.set(
+    "Cache-Control",
+    "public, max-age=60, s-maxage=300, stale-while-revalidate=600",
+  );
+}
+---
+
+<Layout
+  title={post ? post.title : "Dispatch Not Found"}
+  description={post ? post.summary : "GeoLinks dispatch not found."}
+  bannerText={bundle.bannerText}
+>
+  {!post ? (
+    <section class="intro">
+      <div class="container">
+        <p class="eyebrow">404 · Dispatch Missing</p>
+        <h1>Dispatch not found</h1>
+        <p>We could not find a Geo-Dispatch matching <code>{slug}</code>.</p>
+        <a href="/blog" class="btn btn-primary btn-sm">&larr; All Dispatches</a>
+      </div>
+    </section>
+  ) : (
+    <>
+      <section class="intro">
+        <div class="container" style="max-width: 820px;">
+          <p class="eyebrow">Geo-Dispatch · {post.publishedAt.slice(0, 10)}</p>
+          <h1>{post.title}</h1>
+          <p style="font-size: var(--step-1);">{post.summary}</p>
+          <div style="display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 1rem;">
+            <span class="tag tag--rust">{extractDomain(post.url)}</span>
+            {post.authorName && <span class="tag">{post.authorName}</span>}
+            {post.shortSlug && <span class="tag tag--ochre">/s/{post.shortSlug}</span>}
+          </div>
+        </div>
+      </section>
+
+      <section style="padding-block: clamp(2rem, 4vw, 3.25rem);">
+        <div class="container" style="max-width: 820px;">
+          <article class="card">
+            {post.bodyMd && (
+              <div class="dispatch-prose" set:html={renderSafeMarkdown(post.bodyMd)} />
+            )}
+
+            <div class="dispatch-actions">
+              <a
+                href={post.shortSlug ? `/s/${post.shortSlug}` : post.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                class="btn btn-primary"
+              >
+                Open Linked Resource &#8599;
+              </a>
+
+              <div style="display: flex; flex-wrap: wrap; gap: 0.5rem;">
+                {post.shortSlug && (
+                  <>
+                    <button
+                      type="button"
+                      class="btn btn-ghost btn-sm"
+                      data-copy-shortlink={`/s/${post.shortSlug}`}
+                    >
+                      Copy Shortlink
+                    </button>
+                    <button
+                      type="button"
+                      class="btn btn-ghost btn-sm"
+                      data-qr-slug={post.shortSlug}
+                      data-qr-title={post.title}
+                    >
+                      View QR Card
+                    </button>
+                  </>
+                )}
+                <a href="/blog" class="btn btn-ghost btn-sm">&larr; All Dispatches</a>
+              </div>
+            </div>
+          </article>
+
+          {post.shortSlug && (
+            <div class="card" style="margin-top: 1.5rem; display: flex; flex-wrap: wrap; align-items: center; gap: 1.25rem;">
+              <img
+                src={`/qr/${encodeURIComponent(post.shortSlug)}.svg`}
+                alt={`QR code for ${post.title}`}
+                width="140"
+                height="150"
+                style="border: 1px solid var(--line);"
+              />
+              <div>
+                <p class="eyebrow" style="margin-bottom: 0.35rem;">Print &amp; Poster QR</p>
+                <p style="margin-bottom: 0.65rem;">
+                  Scan or share shortlink <code>/s/{post.shortSlug}</code> for workshops, slides, and printed flyers.
+                </p>
+                <a href={`/qr/${encodeURIComponent(post.shortSlug)}.svg`} download={`igym-${post.shortSlug}-qr.svg`} class="btn btn-ghost btn-sm">
+                  Download SVG QR
+                </a>
+              </div>
+            </div>
+          )}
+        </div>
+      </section>
+    </>
+  )}
+</Layout>

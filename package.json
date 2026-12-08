@@ -1,0 +1,28 @@
+{
+  "name": "geolinks",
+  "type": "module",
+  "version": "1.0.0",
+  "license": "(GPL-3.0-only AND CC-BY-SA-4.0)",
+  "scripts": {
+    "dev": "astro dev",
+    "start": "astro dev",
+    "build": "astro build",
+    "preview": "wrangler dev",
+    "check": "astro check",
+    "typecheck": "tsc --noEmit",
+    "cf-typegen": "wrangler types --include-runtime=false",
+    "test": "node --test tests/*.test.mjs"
+  },
+  "dependencies": {
+    "@astrojs/cloudflare": "^14.4.10",
+    "astro": "^7.4.14",
+    "qrcode": "^1.5.4"
+  },
+  "devDependencies": {
+    "@astrojs/check": "^0.9.12",
+    "@cloudflare/workers-types": "^5.20261203.1",
+    "@types/qrcode": "^1.5.5",
+    "typescript": "^5.8.3",
+    "wrangler": "^4.171.1"
+  }
+}

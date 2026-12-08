@@ -1,0 +1,51 @@
+---
+import Nav from "../components/Nav.astro";
+import Footer from "../components/Footer.astro";
+import QrModal from "../components/QrModal.astro";
+import "../styles/global.css";
+
+interface Props {
+  title: string;
+  description?: string;
+  bannerText?: string;
+}
+
+const {
+  title,
+  description = "GeoLinks — Official link hub, shortlinks, and curated Earth science link blog for the International Geoscience Youth Movement (I-GYM), backed by GeoHive.",
+  bannerText = "",
+} = Astro.props;
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <title>{title} · GeoLinks · I-GYM</title>
+    <meta name="description" content={description} />
+    <link rel="alternate" type="application/rss+xml" title="GeoLinks Link Blog (RSS)" href="/blog/rss.xml" />
+    <link rel="alternate" type="application/feed+json" title="GeoLinks Link Blog (JSON Feed)" href="/blog/feed.json" />
+
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400..700;1,9..144,400&family=Figtree:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body>
+    <a href="#main" class="skip-link">Skip to content</a>
+    {bannerText && (
+      <div class="banner-strip">
+        <div class="container">{bannerText}</div>
+      </div>
+    )}
+    <Nav />
+    <main id="main">
+      <slot />
+    </main>
+    <Footer />
+    <QrModal />
+  </body>
+</html>

@@ -1,0 +1,246 @@
+---
+import Layout from "../layouts/Layout.astro";
+import { getRuntimeEnv } from "../lib/cf-env";
+import { extractDomain, fetchGeoLinksBundle } from "../lib/geohive";
+
+export const prerender = false;
+
+const env = await getRuntimeEnv();
+const bundle = await fetchGeoLinksBundle(env, { profileHandle: "global" });
+
+Astro.response.headers.set(
+  "Cache-Control",
+  "public, max-age=60, s-maxage=120, stale-while-revalidate=300",
+);
+
+// Group bio links by category preserving order of first appearance.
+const grouped = new Map<string, typeof bundle.bioLinks>();
+for (const link of bundle.bioLinks) {
+  const cat = link.category || "Resources";
+  const existing = grouped.get(cat) ?? [];
+  existing.push(link);
+  grouped.set(cat, existing);
+}
+
+const latestDispatches = bundle.blogPosts.slice(0, 3);
+const totalChapters = bundle.chapterStats.chaptersCount || 30;
+const totalMembers = bundle.chapterStats.membersCount || 112;
+---
+
+<Layout
+  title={bundle.profile.displayName}
+  description={bundle.profile.bio}
+  bannerText={bundle.bannerText}
+>
+  <section class="intro">
+    <div class="container linktree-shell">
+      <div class="profile-card">
+        <p class="eyebrow" style="margin-bottom: 0.5rem;">{bundle.profile.eyebrow}</p>
+        <h1 style="margin-bottom: 0.45rem;">{bundle.profile.displayName}</h1>
+        <p style="margin-bottom: 1rem;">{bundle.profile.bio}</p>
+
+        <div style="display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; margin-bottom: 1.15rem;">
+          <span class="tag tag--rust">{totalChapters} Chapters · {totalMembers} Members</span>
+          <span class="tag tag--ochre">
+            Feed: {bundle.source === "geohive" ? "GeoHive Live" : "Curated GeoHive Defaults"}
+          </span>
+          <a href="/blog" class="tag">Geo-Dispatches ({bundle.blogPosts.length})</a>
+          <a href="/blog/rss.xml" class="tag">RSS</a>
+        </div>
+
+        <div style="display: flex; flex-wrap: wrap; gap: 0.6rem;">
+          <a href="/blog" class="btn btn-primary btn-sm">Open Link Blog &rarr;</a>
+          <button
+            type="button"
+            class="btn btn-ghost btn-sm"
+            data-qr-slug="profile-global"
+            data-qr-title="I-GYM Field Links"
+          >
+            Profile QR
+          </button>
+          <a href="https://i-gymyouth.org/get-involved" target="_blank" rel="noopener noreferrer" class="btn btn-ghost btn-sm">
+            Join I-GYM &#8599;
+          </a>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section style="padding-block: clamp(2rem, 4vw, 3.25rem);">
+    <div class="container linktree-shell">
+      <div class="filter-bar" style="justify-content: space-between;">
+        <label for="link-filter" class="visually-hidden" style="position: absolute; left: -9999px;">Filter links</label>
+        <input
+          id="link-filter"
+          type="search"
+          class="search-input"
+          placeholder="Filter links by title, tag, or shortlink..."
+          aria-label="Filter links"
+        />
+        <span class="mono" style="font-size: 0.78rem; color: var(--ink-soft);">
+          Shortlinks served at <code>/s/&lt;slug&gt;</code>
+        </span>
+      </div>
+
+      {Array.from(grouped.entries()).map(([category, items]) => (
+        <div class="link-group" data-link-group>
+          <div class="link-group-head">
+            <h2 class="link-group-title">{category}</h2>
+            <span class="mono" style="font-size: 0.72rem; color: var(--ink-soft);">
+              {items.length} {items.length === 1 ? "link" : "links"}
+            </span>
+          </div>
+
+          <ul class="link-stack">
+            {items.map((item) => {
+              const targetHref = item.shortSlug ? `/s/${item.shortSlug}` : item.url;
+              const isExternal = !targetHref.startsWith("/");
+              const searchHaystack = `${item.title} ${item.summary} ${item.category} ${item.tags.join(" ")} ${item.shortSlug || ""}`.toLowerCase();
+              return (
+                <li
+                  class:list={["link-tile", { "link-tile--pinned": item.isPinned }]}
+                  data-link-item
+                  data-search={searchHaystack}
+                >
+                  <a
+                    href={targetHref}
+                    target={isExternal || item.shortSlug ? "_blank" : undefined}
+                    rel={isExternal || item.shortSlug ? "noopener noreferrer" : undefined}
+                    class="link-tile-main"
+                  >
+                    <h3 class="link-tile-title">
+                      <span>{item.title}</span>
+                      {item.badge && <span class="tag tag--rust">{item.badge}</span>}
+                    </h3>
+                    {item.summary && <p class="link-tile-summary">{item.summary}</p>}
+                    <div class="link-tile-meta">
+                      <span class="mono" style="font-size: 0.74rem; color: var(--ink-soft);">
+                        {extractDomain(item.url)}
+                      </span>
+                      {item.shortSlug && (
+                        <span class="tag tag--ochre">/s/{item.shortSlug}</span>
+                      )}
+                      {item.chapterCode && (
+                        <span class="tag">{item.chapterCode.toUpperCase()}</span>
+                      )}
+                    </div>
+                  </a>
+
+                  {item.shortSlug && (
+                    <div class="link-tile-actions">
+                      <button
+                        type="button"
+                        class="btn btn-ghost btn-sm"
+                        data-copy-shortlink={`/s/${item.shortSlug}`}
+                      >
+                        Copy
+                      </button>
+                      <button
+                        type="button"
+                        class="btn btn-ghost btn-sm"
+                        data-qr-slug={item.shortSlug}
+                        data-qr-title={item.title}
+                      >
+                        QR
+                      </button>
+                    </div>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      ))}
+
+      {latestDispatches.length > 0 && (
+        <div class="link-group" style="margin-top: 3rem;">
+          <div class="link-group-head">
+            <h2 class="link-group-title">Latest Geo-Dispatches (Link Blog)</h2>
+            <a href="/blog" class="mono" style="font-size: 0.76rem; color: var(--rust);">
+              View all &rarr;
+            </a>
+          </div>
+          <div class="dispatch-list">
+            {latestDispatches.map((post) => (
+              <article class="dispatch-card">
+                <div class="dispatch-meta">
+                  <span>{post.publishedAt.slice(0, 10)}</span>
+                  <span>&middot;</span>
+                  <span>{extractDomain(post.url)}</span>
+                  {post.authorName && (
+                    <>
+                      <span>&middot;</span>
+                      <span>{post.authorName}</span>
+                    </>
+                  )}
+                </div>
+                <h3 style="font-size: 1.25rem; margin-bottom: 0.35rem;">
+                  <a href={post.url} target="_blank" rel="noopener noreferrer" style="text-decoration: none;">
+                    {post.title} &#8599;
+                  </a>
+                </h3>
+                <p style="margin-bottom: 0.75rem;">{post.summary}</p>
+                <div style="display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center;">
+                  {post.slug && (
+                    <a href={`/blog/${post.slug}`} class="btn btn-ghost btn-sm">
+                      Permalink &amp; Notes
+                    </a>
+                  )}
+                  {post.shortSlug && (
+                    <button
+                      type="button"
+                      class="btn btn-ghost btn-sm"
+                      data-qr-slug={post.shortSlug}
+                      data-qr-title={post.title}
+                    >
+                      QR /s/{post.shortSlug}
+                    </button>
+                  )}
+                </div>
+              </article>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {bundle.chapterStats.chapters.length > 0 && (
+        <div class="link-group" style="margin-top: 2.5rem;">
+          <div class="link-group-head">
+            <h2 class="link-group-title">Chapter Link Boards</h2>
+            <span class="mono" style="font-size: 0.72rem; color: var(--ink-soft);">
+              <code>/c/&lt;iso2&gt;</code>
+            </span>
+          </div>
+          <div style="display: flex; flex-wrap: wrap; gap: 0.5rem;">
+            {bundle.chapterStats.chapters.slice(0, 16).map((ch) => (
+              <a href={`/c/${ch.code}`} class="tag">
+                {ch.name} ({ch.code.toUpperCase()})
+              </a>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  </section>
+</Layout>
+
+<script>
+  const input = document.getElementById("link-filter") as HTMLInputElement | null;
+  const groups = Array.from(document.querySelectorAll<HTMLElement>("[data-link-group]"));
+
+  input?.addEventListener("input", () => {
+    const q = input.value.trim().toLowerCase();
+    for (const group of groups) {
+      const items = Array.from(group.querySelectorAll<HTMLElement>("[data-link-item]"));
+      if (items.length === 0) continue;
+      let visible = 0;
+      for (const item of items) {
+        const hay = item.getAttribute("data-search") || "";
+        const match = !q || hay.includes(q);
+        item.style.display = match ? "" : "none";
+        if (match) visible += 1;
+      }
+      group.style.display = visible > 0 ? "" : "none";
+    }
+  });
+</script>

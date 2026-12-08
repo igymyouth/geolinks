@@ -1,0 +1,21 @@
+---
+import Layout from "../layouts/Layout.astro";
+
+export const prerender = true;
+---
+
+<Layout title="Page Not Found" description="Requested link or dispatch could not be found on GeoLinks.">
+  <section class="intro">
+    <div class="container linktree-shell">
+      <p class="eyebrow">404 · Off the Map</p>
+      <h1>Page or shortlink not found</h1>
+      <p>
+        The link, dispatch, or shortlink you followed does not exist or is no longer published in GeoHive.
+      </p>
+      <div style="display: flex; flex-wrap: wrap; gap: 0.65rem; margin-top: 1rem;">
+        <a href="/" class="btn btn-primary btn-sm">Open Field Links</a>
+        <a href="/blog" class="btn btn-ghost btn-sm">Browse Link Blog</a>
+      </div>
+    </div>
+  </section>
+</Layout>

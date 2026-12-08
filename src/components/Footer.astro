@@ -1,0 +1,137 @@
+---
+import { Image } from "astro:assets";
+import IGEO_LOGO from "../media/igeo-logo.jpeg";
+
+const year = new Date().getFullYear();
+---
+
+<footer class="site-footer dark">
+  <div class="container footer-inner">
+    <div>
+      <p class="footer-brand">GeoLinks · I-GYM</p>
+      <p class="footer-desc">
+        Field links, shortlinks, and curated Earth science dispatches for the International Geoscience Youth Movement, backed by GeoHive.
+      </p>
+    </div>
+
+    <div>
+      <p class="footer-heading">Explore</p>
+      <ul>
+        <li><a href="/">Field Links (Linktree)</a></li>
+        <li><a href="/blog">Geo-Dispatches (Link Blog)</a></li>
+        <li><a href="/blog/rss.xml">RSS Feed</a></li>
+        <li><a href="/blog/feed.json">JSON Feed</a></li>
+        <li><a href="/privacy">Privacy Policy</a></li>
+      </ul>
+    </div>
+
+    <div>
+      <p class="footer-heading">I-GYM Network</p>
+      <ul>
+        <li><a href="https://i-gymyouth.org" target="_blank" rel="noopener noreferrer">i-gymyouth.org</a></li>
+        <li><a href="https://geohive.i-gymyouth.org" target="_blank" rel="noopener noreferrer">GeoHive Operations Hub</a></li>
+        <li><a href="mailto:igymyouth@gmail.com">igymyouth@gmail.com</a></li>
+      </ul>
+    </div>
+
+    <div>
+      <p class="footer-heading">Supported By</p>
+      <a href="https://www.igeoscied.org/" target="_blank" rel="noopener noreferrer">
+        <Image
+          src={IGEO_LOGO}
+          alt="International GeoScience Education Organisation Logo"
+          width={320}
+          height={150}
+          loading="lazy"
+          class="footer-partner-logo"
+        />
+      </a>
+    </div>
+  </div>
+
+  <div class="container footer-bottom">
+    <p>
+      &copy; {year} International Geoscience Youth Movement. Code under{" "}
+      <a href="https://www.gnu.org/licenses/gpl-3.0.html" target="_blank" rel="noopener noreferrer">GPLv3</a>;
+      content under <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener noreferrer">CC BY-SA 4.0</a>.
+    </p>
+    <p>
+      <a href="/privacy">Privacy Policy</a> · <a href="mailto:igymyouth@gmail.com">igymyouth@gmail.com</a>
+    </p>
+  </div>
+</footer>
+
+<style>
+  .site-footer {
+    background: var(--slate-2);
+    border-top: 6px solid var(--rust);
+    box-shadow: inset 0 3px 0 var(--ochre);
+    padding-top: 2.75rem;
+    margin-top: 4rem;
+  }
+  .footer-inner {
+    display: grid;
+    grid-template-columns: 1.5fr 1fr 1fr 1fr;
+    gap: 2rem;
+    padding-bottom: 2rem;
+    border-bottom: 1px solid var(--line-dark);
+  }
+  .footer-brand {
+    font-family: var(--font-display);
+    font-size: 1.35rem;
+    font-weight: 500;
+    margin: 0 0 0.65rem;
+    color: var(--stone);
+  }
+  .footer-desc { font-size: 0.9rem; max-width: 34ch; }
+  .footer-heading {
+    font-family: var(--font-mono);
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    font-size: 0.74rem;
+    color: var(--ochre);
+    margin: 0 0 0.85rem;
+  }
+  .site-footer ul {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+  }
+  .site-footer a {
+    text-decoration: none;
+    color: var(--on-dark);
+    font-size: 0.9rem;
+  }
+  .site-footer a:hover { color: var(--ochre); }
+  .footer-partner-logo {
+    width: min(170px, 100%);
+    height: auto;
+    background: rgba(255, 255, 255, 0.95);
+    padding: 0.45rem 0.65rem;
+    border-radius: var(--radius);
+  }
+  .footer-bottom {
+    padding-block: 1.15rem;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.75rem 1.5rem;
+    flex-wrap: wrap;
+  }
+  .footer-bottom p {
+    font-family: var(--font-mono);
+    font-size: 0.72rem;
+    color: rgba(248, 236, 214, 0.6);
+    margin: 0;
+  }
+  .footer-bottom a { color: var(--ochre); text-decoration: underline; }
+  @media (max-width: 820px) {
+    .footer-inner { grid-template-columns: 1fr 1fr; }
+  }
+  @media (max-width: 540px) {
+    .footer-inner { grid-template-columns: 1fr; }
+  }
+</style>

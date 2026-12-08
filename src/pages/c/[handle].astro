@@ -1,0 +1,150 @@
+---
+import Layout from "../../layouts/Layout.astro";
+import { getRuntimeEnv } from "../../lib/cf-env";
+import { extractDomain, fetchGeoLinksBundle } from "../../lib/geohive";
+
+export const prerender = false;
+
+const env = await getRuntimeEnv();
+const handle = (Astro.params.handle || "global").trim().toLowerCase();
+const bundle = await fetchGeoLinksBundle(env, { profileHandle: handle });
+
+const isKnownChapter =
+  handle === "global" ||
+  bundle.profiles.some((p) => p.handle === handle) ||
+  bundle.chapterStats.chapters.some((c) => c.code === handle);
+
+if (!isKnownChapter) {
+  Astro.response.status = 404;
+} else {
+  Astro.response.headers.set(
+    "Cache-Control",
+    "public, max-age=60, s-maxage=120, stale-while-revalidate=300",
+  );
+}
+
+const chapterInfo = bundle.chapterStats.chapters.find((c) => c.code === handle);
+---
+
+<Layout
+  title={isKnownChapter ? bundle.profile.displayName : "Profile Not Found"}
+  description={bundle.profile.bio}
+  bannerText={bundle.bannerText}
+>
+  {!isKnownChapter ? (
+    <section class="intro">
+      <div class="container linktree-shell">
+        <p class="eyebrow">404 · Profile Missing</p>
+        <h1>Chapter link board not found</h1>
+        <p>No active GeoLinks profile or chapter board matches <code>{handle}</code>.</p>
+        <a href="/" class="btn btn-primary btn-sm">&larr; Global Field Links</a>
+      </div>
+    </section>
+  ) : (
+    <>
+      <section class="intro">
+        <div class="container linktree-shell">
+          <div class="profile-card">
+            <p class="eyebrow" style="margin-bottom: 0.45rem;">{bundle.profile.eyebrow}</p>
+            <h1 style="margin-bottom: 0.4rem;">{bundle.profile.displayName}</h1>
+            <p style="margin-bottom: 1rem;">{bundle.profile.bio}</p>
+
+            <div style="display: flex; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 1rem;">
+              <span class="tag tag--rust">{bundle.profile.locationLabel}</span>
+              {chapterInfo && <span class="tag tag--ochre">{chapterInfo.members} Chapter Members</span>}
+              <a href={bundle.profile.websiteUrl} target="_blank" rel="noopener noreferrer" class="tag">
+                Chapter Page &#8599;
+              </a>
+            </div>
+
+            <div style="display: flex; flex-wrap: wrap; gap: 0.55rem;">
+              <a href="/" class="btn btn-ghost btn-sm">&larr; Global Linktree</a>
+              <button
+                type="button"
+                class="btn btn-primary btn-sm"
+                data-qr-slug={`profile-${handle}`}
+                data-qr-title={bundle.profile.displayName}
+              >
+                Board QR Code
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section style="padding-block: clamp(2rem, 4vw, 3rem);">
+        <div class="container linktree-shell">
+          <div class="link-group" style="margin-top: 0;">
+            <div class="link-group-head">
+              <h2 class="link-group-title">Chapter Links</h2>
+              <span class="mono" style="font-size: 0.72rem; color: var(--ink-soft);">
+                {bundle.bioLinks.length} active
+              </span>
+            </div>
+            <ul class="link-stack">
+              {bundle.bioLinks.map((item) => {
+                const targetHref = item.shortSlug ? `/s/${item.shortSlug}` : item.url;
+                return (
+                  <li class:list={["link-tile", { "link-tile--pinned": item.isPinned }]}>
+                    <a href={targetHref} target="_blank" rel="noopener noreferrer" class="link-tile-main">
+                      <h3 class="link-tile-title">
+                        <span>{item.title}</span>
+                        {item.badge && <span class="tag tag--rust">{item.badge}</span>}
+                      </h3>
+                      {item.summary && <p class="link-tile-summary">{item.summary}</p>}
+                      <div class="link-tile-meta">
+                        <span class="mono" style="font-size: 0.74rem; color: var(--ink-soft);">
+                          {extractDomain(item.url)}
+                        </span>
+                        {item.shortSlug && <span class="tag tag--ochre">/s/{item.shortSlug}</span>}
+                      </div>
+                    </a>
+                    {item.shortSlug && (
+                      <div class="link-tile-actions">
+                        <button type="button" class="btn btn-ghost btn-sm" data-copy-shortlink={`/s/${item.shortSlug}`}>
+                          Copy
+                        </button>
+                        <button type="button" class="btn btn-ghost btn-sm" data-qr-slug={item.shortSlug} data-qr-title={item.title}>
+                          QR
+                        </button>
+                      </div>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+
+          {bundle.blogPosts.length > 0 && (
+            <div class="link-group" style="margin-top: 2.5rem;">
+              <div class="link-group-head">
+                <h2 class="link-group-title">Chapter Dispatches</h2>
+                <a href="/blog" class="mono" style="font-size: 0.76rem; color: var(--rust);">All Dispatches &rarr;</a>
+              </div>
+              <div class="dispatch-list">
+                {bundle.blogPosts.map((post) => (
+                  <article class="dispatch-card">
+                    <div class="dispatch-meta">
+                      <span>{post.publishedAt.slice(0, 10)}</span>
+                      <span>&middot;</span>
+                      <span>{extractDomain(post.url)}</span>
+                    </div>
+                    <h3 style="font-size: 1.25rem; margin-bottom: 0.35rem;">
+                      <a href={post.url} target="_blank" rel="noopener noreferrer" style="text-decoration: none;">
+                        {post.title} &#8599;
+                      </a>
+                    </h3>
+                    <p>{post.summary}</p>
+                    {post.slug && (
+                      <a href={`/blog/${post.slug}`} class="btn btn-ghost btn-sm">Permalink &amp; QR</a>
+                    )}
+                  </article>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      </section>
+    </>
+  )}
+</Layout>

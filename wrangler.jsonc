@@ -1,0 +1,15 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "geolinks",
+  "main": "@astrojs/cloudflare/entrypoints/server",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "assets": {
+    "binding": "ASSETS",
+    "directory": "./dist"
+  },
+  "vars": {
+    "GEOHIVE_API_BASE": "https://geohive.i-gymyouth.org",
+    "SITE_PUBLIC_ORIGIN": "https://links.i-gymyouth.org"
+  }
+}

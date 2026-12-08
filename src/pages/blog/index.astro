@@ -1,0 +1,158 @@
+---
+import Layout from "../../layouts/Layout.astro";
+import { getRuntimeEnv } from "../../lib/cf-env";
+import { extractDomain, fetchGeoLinksBundle, renderSafeMarkdown } from "../../lib/geohive";
+
+export const prerender = false;
+
+const env = await getRuntimeEnv();
+const bundle = await fetchGeoLinksBundle(env);
+
+const activeTag = (Astro.url.searchParams.get("tag") || "").trim().toLowerCase();
+const query = (Astro.url.searchParams.get("q") || "").trim().toLowerCase();
+
+const posts = bundle.blogPosts.filter((post) => {
+  const tagOk = !activeTag || post.tags.includes(activeTag);
+  if (!tagOk) return false;
+  if (!query) return true;
+  const hay = `${post.title} ${post.summary} ${post.bodyMd} ${post.authorName} ${post.tags.join(" ")}`.toLowerCase();
+  return hay.includes(query);
+});
+
+Astro.response.headers.set(
+  "Cache-Control",
+  "public, max-age=60, s-maxage=120, stale-while-revalidate=300",
+);
+---
+
+<Layout
+  title="Geo-Dispatches · Link Blog"
+  description="Curated Earth science links, chapter field dispatches, open datasets, and commentary backed by I-GYM GeoHive."
+  bannerText={bundle.bannerText}
+>
+  <section class="intro">
+    <div class="container">
+      <p class="eyebrow">Geo-Dispatches · Link Blog</p>
+      <h1>Earth Science Link Blog</h1>
+      <p style="max-width: 60ch;">
+        Annotated links to I-GYM chapter projects, field atlases, open geoscience datasets, and youth outreach stories — curated in GeoHive.
+      </p>
+      <div style="display: flex; flex-wrap: wrap; gap: 0.6rem; margin-top: 1rem;">
+        <a href="/" class="btn btn-ghost btn-sm">&larr; Back to Linktree</a>
+        <a href="/blog/rss.xml" class="btn btn-ghost btn-sm">RSS Feed</a>
+        <a href="/blog/feed.json" class="btn btn-ghost btn-sm">JSON Feed</a>
+      </div>
+    </div>
+  </section>
+
+  <section style="padding-block: clamp(2rem, 4vw, 3.25rem);">
+    <div class="container">
+      <form method="get" action="/blog" class="filter-bar">
+        <input
+          type="search"
+          name="q"
+          value={Astro.url.searchParams.get("q") || ""}
+          placeholder="Search dispatches..."
+          aria-label="Search dispatches"
+          class="search-input"
+        />
+        {activeTag && <input type="hidden" name="tag" value={activeTag} />}
+        <button type="submit" class="btn btn-primary btn-sm">Filter</button>
+        {(activeTag || query) && (
+          <a href="/blog" class="btn btn-ghost btn-sm">Clear</a>
+        )}
+      </form>
+
+      {bundle.tags.length > 0 && (
+        <div style="display: flex; flex-wrap: wrap; gap: 0.45rem; margin-bottom: 1.75rem;">
+          <a href="/blog" class:list={["tag", { "tag--rust": !activeTag }]}>All ({bundle.blogPosts.length})</a>
+          {bundle.tags.map((t) => (
+            <a
+              href={`/blog?tag=${encodeURIComponent(t)}`}
+              class:list={["tag", { "tag--rust": activeTag === t }]}
+            >
+              #{t}
+            </a>
+          ))}
+        </div>
+      )}
+
+      {posts.length === 0 ? (
+        <div class="card">
+          <h2 style="font-size: 1.4rem;">No dispatches matched</h2>
+          <p>Try clearing your tag or search filter, or return to the main <a href="/">Field Links</a> stack.</p>
+        </div>
+      ) : (
+        <div class="dispatch-list">
+          {posts.map((post) => {
+            const outboundHref = post.shortSlug ? `/s/${post.shortSlug}` : post.url;
+            return (
+              <article class="dispatch-card">
+                <div class="dispatch-meta">
+                  <span>{post.publishedAt.slice(0, 10)}</span>
+                  <span>&middot;</span>
+                  <span>{extractDomain(post.url)}</span>
+                  {post.authorName && (
+                    <>
+                      <span>&middot;</span>
+                      <span>{post.authorName}</span>
+                    </>
+                  )}
+                  {post.badge && <span class="tag tag--rust">{post.badge}</span>}
+                </div>
+
+                <h2 style="font-size: clamp(1.35rem, 2.2vw, 1.75rem); margin-bottom: 0.5rem;">
+                  <a href={outboundHref} target="_blank" rel="noopener noreferrer" style="text-decoration: none;">
+                    {post.title} &#8599;
+                  </a>
+                </h2>
+
+                {post.summary && <p style="font-weight: 500; color: var(--ink);">{post.summary}</p>}
+
+                {post.bodyMd && (
+                  <div class="dispatch-prose" set:html={renderSafeMarkdown(post.bodyMd)} />
+                )}
+
+                <div class="dispatch-actions">
+                  <div style="display: flex; flex-wrap: wrap; gap: 0.4rem;">
+                    {post.tags.map((tag) => (
+                      <a href={`/blog?tag=${encodeURIComponent(tag)}`} class="tag">#{tag}</a>
+                    ))}
+                  </div>
+
+                  <div style="display: flex; flex-wrap: wrap; gap: 0.45rem;">
+                    {post.slug && (
+                      <a href={`/blog/${post.slug}`} class="btn btn-ghost btn-sm">Permalink</a>
+                    )}
+                    {post.shortSlug && (
+                      <>
+                        <button
+                          type="button"
+                          class="btn btn-ghost btn-sm"
+                          data-copy-shortlink={`/s/${post.shortSlug}`}
+                        >
+                          Copy /s/{post.shortSlug}
+                        </button>
+                        <button
+                          type="button"
+                          class="btn btn-ghost btn-sm"
+                          data-qr-slug={post.shortSlug}
+                          data-qr-title={post.title}
+                        >
+                          QR
+                        </button>
+                      </>
+                    )}
+                    <a href={outboundHref} target="_blank" rel="noopener noreferrer" class="btn btn-primary btn-sm">
+                      Visit Source &#8599;
+                    </a>
+                  </div>
+                </div>
+              </article>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  </section>
+</Layout>
