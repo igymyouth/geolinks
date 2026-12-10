@@ -3,7 +3,7 @@
 > Maintained at `geolinks/TODO.md` alongside [geohive/TODO.md](../geohive/TODO.md) and [igymweb/TODO.md](../igymweb/TODO.md).
 
 ## Handoff Snapshot (2026-12-10)
-- **Current State:** Live on `https://links.i-gymyouth.org` (`origin/main` @ `f259efd`, `9/9` tests passing, style lint in CI). Routes: `/`, `/c/[handle]`, `/blog`, `/blog/[slug]`, `/blog/rss.xml`, `/blog/feed.json`, `/s/[slug]`, `/qr/[slug].svg`, `/privacy`, `/404`.
+- **Current State:** Live on `https://links.i-gymyouth.org` (`origin/main` synced 2026-12-11 @ `c56d956`, deployed via CI run `48619423319`, `9/9` tests passing, style lint in CI). Routes: `/`, `/c/[handle]`, `/blog`, `/blog/[slug]`, `/blog/rss.xml`, `/blog/feed.json`, `/s/[slug]`, `/qr/[slug].svg`, `/privacy`, `/404`.
 - **Known Gaps / Half-Finished Work:**
   - Optional `GEOHIVE` Service Binding not wired (Worker-to-Worker calls still use HTTPS/DNS).
   - `igymweb` does not yet link to `links.i-gymyouth.org` in nav/footer.
