@@ -1,5 +1,16 @@
 # `geolinks` (`igymyouth/geolinks`) — Agent Execution Standards
 
+> Quick reference for standalone checkouts. The canonical multi-repo guide is the workspace root `AGENTS.md`.
+
+## Quick Reference
+- **Purpose:** I-GYM links hub (`https://links.i-gymyouth.org`) — Linktree, chapter boards, link blog (RSS/JSON), shortlinks (`/s/[slug]`), SVG QR (`/qr/[slug].svg`), reading GeoHive `/api/public/links*`.
+- **Stack:** Astro 7 (`output: "server"`) + `@astrojs/cloudflare`, TypeScript strict, Wrangler 4, Node 24, `qrcode`.
+- **Key layout:** `src/lib/geohive.ts` (public API client + `resolveSafeTargetUrl()`), `src/pages/` (routes listed above), `tests/build.test.mjs` (Workerd + mock GeoHive).
+- **Commands:** `npm ci` → `npm run cf-typegen` → `npm run lint` → `npm run build` → `npm test`; dev: `npm run dev`; Workerd preview: `npm run preview`.
+- **Style:** 2 spaces, double quotes, semicolons, 100 cols; `PascalCase.astro` components, `kebab-case.ts` libs; survey-sheet design tokens.
+- **Tests:** one command (`npm test`) after a build; SSR/shortlink/QR suite against a mock GeoHive server. All checks must pass before finishing.
+- **Never:** add dependencies without asking, rewrite working code for style, delete/skip tests, commit secrets, redirect to unvalidated URLs, serve arbitrary QR targets, or deploy without approval.
+
 ## Mandatory End-of-Turn Documentation & Commit Rule
 Before finishing **any** turn in `geolinks`:
 1. **Update Tracking & Context Docs:**

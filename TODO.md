@@ -2,6 +2,15 @@
 
 > Maintained at `geolinks/TODO.md` alongside [geohive/TODO.md](../geohive/TODO.md) and [igymweb/TODO.md](../igymweb/TODO.md).
 
+## Handoff Snapshot (2026-12-10)
+- **Current State:** Live on `https://links.i-gymyouth.org` (`origin/main` @ `f259efd`, `9/9` tests passing, style lint in CI). Routes: `/`, `/c/[handle]`, `/blog`, `/blog/[slug]`, `/blog/rss.xml`, `/blog/feed.json`, `/s/[slug]`, `/qr/[slug].svg`, `/privacy`, `/404`.
+- **Known Gaps / Half-Finished Work:**
+  - Optional `GEOHIVE` Service Binding not wired (Worker-to-Worker calls still use HTTPS/DNS).
+  - `igymweb` does not yet link to `links.i-gymyouth.org` in nav/footer.
+  - Shortlink click analytics are aggregate counters only (no per-visitor data, by design).
+- **Recently Completed:** added a Workerd test proving `/s/[slug]` returns `404` (no `Location`) when the GeoHive target resolves to an unsafe scheme (`javascript:`), covering the `resolveSafeTargetUrl()` guardrail end-to-end.
+- **Recommended Next Steps:** see the two pending items under "Next Steps (Deployment & Edge Polish)" below (Service Binding, then `igymweb` link-out).
+
 ## Tooling & CI (2026-12-10)
 - [x] Added repo-local zero-dependency style/hygiene lint (`scripts/lint.mjs`) with `npm run lint:style` / `npm run lint` scripts, plus `.editorconfig` + `.prettierrc.json`.
 - [x] Wired `npm run lint:style` into [.github/workflows/ci-deploy.yml](.github/workflows/ci-deploy.yml) ahead of `cf-typegen`/`check`/`typecheck`/`build`/`test`.

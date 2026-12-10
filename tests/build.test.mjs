@@ -65,6 +65,14 @@ describe("GeoLinks Workerd SSR & Shortlink / QR Integration", () => {
           }));
           return;
         }
+        if (slug === "evil-short") {
+          res.end(JSON.stringify({
+            slug: "evil-short",
+            targetUrl: "javascript:alert(1)",
+            title: "Unsafe Target",
+          }));
+          return;
+        }
         res.statusCode = 404;
         res.end(JSON.stringify({ error: "Not found" }));
         return;
@@ -205,6 +213,12 @@ describe("GeoLinks Workerd SSR & Shortlink / QR Integration", () => {
 
     const missing = await worker.fetch("https://links.i-gymyouth.org/s/does-not-exist", { redirect: "manual" });
     assert.equal(missing.status, 404);
+  });
+
+  it("rejects unsafe shortlink targets instead of redirecting", async () => {
+    const res = await worker.fetch("https://links.i-gymyouth.org/s/evil-short", { redirect: "manual" });
+    assert.equal(res.status, 404);
+    assert.equal(res.headers.get("location"), null);
   });
 
   it("generates SVG QR codes for valid shortlinks and blocks arbitrary slugs", async () => {
