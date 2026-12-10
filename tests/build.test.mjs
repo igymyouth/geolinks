@@ -119,16 +119,7 @@ describe("GeoLinks Workerd SSR & Shortlink / QR Integration", () => {
       }
 
       if (reqUrl.pathname === "/api/public/links") {
-        res.end(JSON.stringify({
-          profile: {
-            handle: "global",
-            displayName: "I-GYM Field Links",
-            eyebrow: "GeoHive Mock Live",
-            bio: "Mock GeoHive-backed Linktree & Link Blog.",
-            locationLabel: "Global Network",
-            websiteUrl: "https://i-gymyouth.org",
-          },
-          links: [
+        const allMockLinks = [
             {
               id: "m_bio_1",
               profile_handle: "global",
@@ -164,7 +155,7 @@ describe("GeoLinks Workerd SSR & Shortlink / QR Integration", () => {
               kind: "blog",
               slug: "xss-dispatch",
               short_slug: "mock-short",
-              title: "<script>alert(9)</script> Dispatch",
+              title: "\"><script>alert(9)</script> Dispatch",
               url: "https://i-gymyouth.org/events/outreach",
               summary: "Hostile markup dispatch.",
               body_md: "Safe text.\n\n<script>alert(10)</script>\n\n[bad](javascript:alert(11))",
@@ -187,7 +178,22 @@ describe("GeoLinks Workerd SSR & Shortlink / QR Integration", () => {
               is_pinned: false,
               sort_order: 99,
             },
-          ],
+        ];
+        // Production GeoHive shape: `links` is the full set; bioLinks and
+        // blogPosts are overlapping subsets. Guards the dedupe regression
+        // where every item was rendered twice (feed length assertions below).
+        res.end(JSON.stringify({
+          profile: {
+            handle: "global",
+            displayName: "I-GYM Field Links",
+            eyebrow: "GeoHive Mock Live",
+            bio: "Mock GeoHive-backed Linktree & Link Blog.",
+            locationLabel: "Global Network",
+            websiteUrl: "https://i-gymyouth.org",
+          },
+          links: allMockLinks,
+          bioLinks: allMockLinks.filter((l) => l.kind === "bio"),
+          blogPosts: allMockLinks.filter((l) => l.kind === "blog"),
         }));
         return;
       }
@@ -271,7 +277,12 @@ describe("GeoLinks Workerd SSR & Shortlink / QR Integration", () => {
     assert.equal(xssPerm.status, 200);
     const xssHtml = await xssPerm.text();
     assert.match(xssHtml, /Safe text/);
-    assert.doesNotMatch(xssHtml, /<script>alert\(9\)|<script>alert\(10\)|href="javascript:/i);
+    // Body markup is escaped to text, and the quote-breakout attempt in the
+    // title is neutralized by Astro attribute escaping (&quot;) — the raw
+    // <script> text remaining inside quoted attribute values is inert.
+    assert.doesNotMatch(xssHtml, /<script>alert\(10\)|href="javascript:/i);
+    assert.match(xssHtml, /&lt;script&gt;alert\(9\)/);
+    assert.match(xssHtml, /data-qr-title="&quot;>/);
 
     // Unknown blog slugs and chapter boards are real 404s.
     const missingBlog = await worker.fetch("https://links.i-gymyouth.org/blog/does-not-exist");

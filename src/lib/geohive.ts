@@ -369,11 +369,15 @@ export async function fetchGeoLinksBundle(
   let source: "geohive" | "fallback" = "fallback";
   let rawCombinedLinks: Array<Record<string, unknown>> = [];
   if (linksRes && (Array.isArray(linksRes.links) || Array.isArray(linksRes.bioLinks) || Array.isArray(linksRes.blogPosts))) {
-    rawCombinedLinks = [
-      ...(Array.isArray(linksRes.links) ? linksRes.links : []),
-      ...(Array.isArray(linksRes.bioLinks) ? linksRes.bioLinks : []),
-      ...(Array.isArray(linksRes.blogPosts) ? linksRes.blogPosts : []),
-    ];
+    // GeoHive's /api/public/links contract: `links` is the full set and
+    // bioLinks/blogPosts are overlapping subsets of it. Prefer `links` when
+    // present; only combine the subsets for older response shapes.
+    rawCombinedLinks = Array.isArray(linksRes.links)
+      ? linksRes.links
+      : [
+          ...(Array.isArray(linksRes.bioLinks) ? linksRes.bioLinks : []),
+          ...(Array.isArray(linksRes.blogPosts) ? linksRes.blogPosts : []),
+        ];
     if (rawCombinedLinks.length > 0) {
       source = "geohive";
     }
@@ -383,7 +387,15 @@ export async function fetchGeoLinksBundle(
     .map((item, idx) => normalizeLinkItem(item, idx))
     .filter((item): item is GeoLinkItem => item !== null);
 
-  const allLinks = source === "geohive" ? parsedRemoteLinks : [...FALLBACK_LINKS];
+  // Belt-and-braces: dedupe by id in case of overlapping arrays.
+  const seenLinkIds = new Set<string>();
+  const dedupedRemoteLinks = parsedRemoteLinks.filter((item) => {
+    if (seenLinkIds.has(item.id)) return false;
+    seenLinkIds.add(item.id);
+    return true;
+  });
+
+  const allLinks = source === "geohive" ? dedupedRemoteLinks : [...FALLBACK_LINKS];
 
   // Auto-surface live upcoming GeoHive events into Bio Links when not already pinned manually.
   const baseUrl = getGeoHiveBaseUrl(runtimeEnv);

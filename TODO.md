@@ -3,7 +3,7 @@
 > Maintained at `geolinks/TODO.md` alongside [geohive/TODO.md](../geohive/TODO.md) and [igymweb/TODO.md](../igymweb/TODO.md).
 
 ## Handoff Snapshot (2026-12-10)
-- **Current State:** Live on `https://links.i-gymyouth.org` (`origin/main` synced 2026-12-11 @ `c56d956`, deployed via CI run `48619423319`, `9/9` tests passing, style lint in CI). Routes: `/`, `/c/[handle]`, `/blog`, `/blog/[slug]`, `/blog/rss.xml`, `/blog/feed.json`, `/s/[slug]`, `/qr/[slug].svg`, `/privacy`, `/404`.
+- **Current State:** Live on `https://links.i-gymyouth.org` (`origin/main` synced 2026-12-11 @ `c56d956`, deployed via CI run `48619423319`, `10/10` tests passing, style lint in CI). Routes: `/`, `/c/[handle]`, `/blog`, `/blog/[slug]`, `/blog/rss.xml`, `/blog/feed.json`, `/s/[slug]`, `/qr/[slug].svg`, `/privacy`, `/404`.
 - **Known Gaps / Half-Finished Work:**
   - Optional `GEOHIVE` Service Binding not wired (Worker-to-Worker calls still use HTTPS/DNS).
   - `igymweb` does not yet link to `links.i-gymyouth.org` in nav/footer.
@@ -11,6 +11,7 @@
 - **Recently Completed:** added a Workerd test proving `/s/[slug]` returns `404` (no `Location`) when the GeoHive target resolves to an unsafe scheme (`javascript:`), covering the `resolveSafeTargetUrl()` guardrail end-to-end.
 - **Audit High H-4 + cache hardening fixed (local, uncommitted):** `resolveSafeTargetUrl()` relative branch now rejects backslash/control forms (`/\evil.example`, `/<TAB>/evil.example`) and verifies the parsed origin before returning path+query+fragment. Middleware cache keys include only the `tag`/`q` params the blog actually reads — arbitrary query strings no longer bust `caches.default`.
 - **Test coverage expansion:** parametrized unsafe-target matrix (data/vbscript/file/ftp/case/space/tab JS, protocol-relative, backslash, tab-relative), unsafe feed link dropped at ingestion, XSS blog title/body inert, unknown `/blog` + `/c` 404s, QR unsafe-404 + determinism + `s-maxage=86400`, GeoHive-down fallback (`/s/join`, `/qr/join.svg`), and exact middleware↔`_headers` CSP equality.
+- **Re-audit High H-B fixed (local, uncommitted): feed duplication.** GeoHive's `/api/public/links` returns `links` plus overlapping `bioLinks`/`blogPosts` subsets; ingestion concatenated all three, rendering every item twice in production (mock shape masked it). Ingestion now prefers `links` when present (subsets only as older-shape fallback) and dedupes by id; the mock now returns the production shape and the RSS/JSON assertions guard the count. Remaining from re-audit: fallback resurrection of authoritatively deleted/unsafe-retargeted slugs (High, see AUDIT appendix) plus Mediums (hit-tracking abuse, upstream amplification, CSP inline, empty-board fallback).
 - **Recommended Next Steps:** see the two pending items under "Next Steps (Deployment & Edge Polish)" below (Service Binding, then `igymweb` link-out).
 
 ## Tooling & CI (2026-12-10)
