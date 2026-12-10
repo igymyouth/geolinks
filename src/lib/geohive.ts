@@ -72,8 +72,19 @@ export function getPublicSiteOrigin(requestUrl?: URL, runtimeEnv?: Record<string
 export function resolveSafeTargetUrl(rawUrl: string | null | undefined): string {
   const trimmed = (rawUrl || "").trim();
   if (!trimmed) return "";
-  if (trimmed.startsWith("/") && !trimmed.startsWith("//")) {
-    return trimmed;
+  if (trimmed.startsWith("/")) {
+    // Relative targets must stay same-origin under browser URL parsing:
+    // backslash/control forms like `/\evil.example` or `/<TAB>/evil.example`
+    // resolve off-site in browsers, so reject them outright, then verify the
+    // parsed origin and return only the path/query/fragment.
+    if (/[\u0000-\u001f\u007f\\]/.test(trimmed)) return "";
+    try {
+      const parsed = new URL(trimmed, "https://links.i-gymyouth.org");
+      if (parsed.origin !== "https://links.i-gymyouth.org") return "";
+      return `${parsed.pathname}${parsed.search}${parsed.hash}`;
+    } catch {
+      return "";
+    }
   }
   try {
     const parsed = new URL(trimmed);

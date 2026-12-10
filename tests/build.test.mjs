@@ -16,6 +16,21 @@ describe("GeoLinks Project Structure & Built Assets", () => {
     const headers = fs.readFileSync(path.join(ROOT, "public", "_headers"), "utf8");
     assert.match(headers, /X-Content-Type-Options:\s*nosniff/);
     assert.match(headers, /https:\/\/geohive\.i-gymyouth\.org/);
+
+    // Middleware CSP and static _headers CSP must stay exactly aligned.
+    const middlewareSrc = fs.readFileSync(path.join(ROOT, "src", "middleware.ts"), "utf8");
+    const headersCsp = headers.match(/Content-Security-Policy:\s*(.+)/)?.[1]?.trim().replace(/;$/, "");
+    const middlewareCspBlock = middlewareSrc.slice(
+      middlewareSrc.indexOf("const CSP_POLICY"),
+      middlewareSrc.indexOf("].join", middlewareSrc.indexOf("const CSP_POLICY")),
+    );
+    const middlewareCsp = [...middlewareCspBlock.matchAll(/"([^"]+)"/g)].map((m) => m[1]).join("; ");
+    assert.ok(headersCsp, "Expected a Content-Security-Policy line in public/_headers");
+    assert.equal(
+      middlewareCsp.replace(/\s+/g, " "),
+      headersCsp.replace(/\s+/g, " "),
+      "middleware CSP and public/_headers CSP must stay aligned",
+    );
   });
 
   it("produces built worker output and prerendered privacy + 404 HTML", () => {
@@ -33,11 +48,17 @@ describe("GeoLinks Workerd SSR & Shortlink / QR Integration", () => {
   let mockServer;
   let mockPort = 0;
   let worker;
+  let geoHiveDown = false;
   const hitSlugs = [];
   const persistDir = path.join(ROOT, ".astro", `wrangler-test-${Date.now()}`);
 
   before(async () => {
     mockServer = http.createServer(async (req, res) => {
+      if (geoHiveDown) {
+        res.writeHead(500, { "content-type": "application/json" });
+        res.end("{}");
+        return;
+      }
       const reqUrl = new URL(req.url || "/", "http://127.0.0.1");
 
       if (reqUrl.pathname === "/api/public/links/hit" && req.method === "POST") {
@@ -72,6 +93,25 @@ describe("GeoLinks Workerd SSR & Shortlink / QR Integration", () => {
             title: "Unsafe Target",
           }));
           return;
+        }
+        const unsafeTargets = {
+          data: "data:text/html,<script>alert(1)</script>",
+          vbscript: "vbscript:msgbox(1)",
+          file: "file:///etc/passwd",
+          ftp: "ftp://example.org/file",
+          casejs: "JaVaScRiPt:alert(1)",
+          spacejs: "  javascript:alert(1)",
+          tabjs: "java\tscript:alert(1)",
+          protorel: "//evil.example/phish",
+          backslash: "/\\evil.example/phish",
+          tabrel: "/\t/evil.example/phish",
+        };
+        if (slug && slug.startsWith("unsafe-")) {
+          const targetUrl = unsafeTargets[slug.slice("unsafe-".length)];
+          if (targetUrl) {
+            res.end(JSON.stringify({ slug, targetUrl, title: "Unsafe Target" }));
+            return;
+          }
         }
         res.statusCode = 404;
         res.end(JSON.stringify({ error: "Not found" }));
@@ -117,6 +157,35 @@ describe("GeoLinks Workerd SSR & Shortlink / QR Integration", () => {
               author_name: "GeoHive Editor",
               published_at: "2026-12-08T10:00:00Z",
               sort_order: 10,
+            },
+            {
+              id: "m_blog_xss",
+              profile_handle: "global",
+              kind: "blog",
+              slug: "xss-dispatch",
+              short_slug: "mock-short",
+              title: "<script>alert(9)</script> Dispatch",
+              url: "https://i-gymyouth.org/events/outreach",
+              summary: "Hostile markup dispatch.",
+              body_md: "Safe text.\n\n<script>alert(10)</script>\n\n[bad](javascript:alert(11))",
+              category: "Security",
+              tags: ["security"],
+              author_name: "GeoHive Editor",
+              published_at: "2026-12-09T10:00:00Z",
+              sort_order: 11,
+            },
+            {
+              id: "m_bio_evil",
+              profile_handle: "global",
+              kind: "bio",
+              short_slug: "unsafe-listed",
+              title: "Unsafe Listed Link",
+              url: "javascript:alert(12)",
+              summary: "Must be dropped at ingestion.",
+              category: "Resources & Learning",
+              tags: ["canada"],
+              is_pinned: false,
+              sort_order: 99,
             },
           ],
         }));
@@ -182,6 +251,8 @@ describe("GeoLinks Workerd SSR & Shortlink / QR Integration", () => {
     assert.match(html, /Explore Canadian Geological Sites/);
     assert.match(html, /GeoHive Live/);
     assert.match(html, /\/s\/mock-short/);
+    // Unsafe bio links from the feed are dropped at ingestion, never rendered.
+    assert.doesNotMatch(html, /Unsafe Listed Link|href="javascript:/i);
   });
 
   it("renders Link Blog stream, tag filter, and permalink", async () => {
@@ -194,6 +265,19 @@ describe("GeoLinks Workerd SSR & Shortlink / QR Integration", () => {
     assert.equal(perm.status, 200);
     const permHtml = await perm.text();
     assert.match(permHtml, /\/qr\/mock-short\.svg/);
+
+    // Hostile blog title/body render as inert escaped text, never live markup.
+    const xssPerm = await worker.fetch("https://links.i-gymyouth.org/blog/xss-dispatch");
+    assert.equal(xssPerm.status, 200);
+    const xssHtml = await xssPerm.text();
+    assert.match(xssHtml, /Safe text/);
+    assert.doesNotMatch(xssHtml, /<script>alert\(9\)|<script>alert\(10\)|href="javascript:/i);
+
+    // Unknown blog slugs and chapter boards are real 404s.
+    const missingBlog = await worker.fetch("https://links.i-gymyouth.org/blog/does-not-exist");
+    assert.equal(missingBlog.status, 404);
+    const missingBoard = await worker.fetch("https://links.i-gymyouth.org/c/zzunknown");
+    assert.equal(missingBoard.status, 404);
   });
 
   it("renders chapter Linktree board at /c/ca", async () => {
@@ -219,6 +303,24 @@ describe("GeoLinks Workerd SSR & Shortlink / QR Integration", () => {
     const res = await worker.fetch("https://links.i-gymyouth.org/s/evil-short", { redirect: "manual" });
     assert.equal(res.status, 404);
     assert.equal(res.headers.get("location"), null);
+
+    // Parametrized unsafe schemes/forms must never redirect off-origin.
+    for (const slug of [
+      "unsafe-data",
+      "unsafe-vbscript",
+      "unsafe-file",
+      "unsafe-ftp",
+      "unsafe-casejs",
+      "unsafe-spacejs",
+      "unsafe-tabjs",
+      "unsafe-protorel",
+      "unsafe-backslash",
+      "unsafe-tabrel",
+    ]) {
+      const unsafeRes = await worker.fetch(`https://links.i-gymyouth.org/s/${slug}`, { redirect: "manual" });
+      assert.equal(unsafeRes.status, 404, `${slug} should 404`);
+      assert.equal(unsafeRes.headers.get("location"), null, `${slug} should not redirect`);
+    }
   });
 
   it("generates SVG QR codes for valid shortlinks and blocks arbitrary slugs", async () => {
@@ -231,6 +333,15 @@ describe("GeoLinks Workerd SSR & Shortlink / QR Integration", () => {
 
     const blocked = await worker.fetch("https://links.i-gymyouth.org/qr/not-registered.svg");
     assert.equal(blocked.status, 404);
+
+    // QR output is deterministic and long-cached; unsafe targets never QR.
+    const second = await worker.fetch("https://links.i-gymyouth.org/qr/mock-short.svg");
+    assert.equal(second.status, 200);
+    assert.match(second.headers.get("cache-control") || "", /s-maxage=86400/);
+    assert.equal(await second.text(), svg);
+
+    const unsafeQr = await worker.fetch("https://links.i-gymyouth.org/qr/unsafe-data.svg");
+    assert.equal(unsafeQr.status, 404);
   });
 
   it("serves RSS and JSON Feed for the Link Blog", async () => {
@@ -243,6 +354,21 @@ describe("GeoLinks Workerd SSR & Shortlink / QR Integration", () => {
     assert.equal(jsonRes.status, 200);
     const feed = await jsonRes.json();
     assert.equal(feed.version, "https://jsonfeed.org/version/1.1");
-    assert.equal(feed.items.length, 1);
+    assert.equal(feed.items.length, 2);
+  });
+
+  it("falls back to curated defaults when GeoHive is unreachable", async () => {
+    geoHiveDown = true;
+    try {
+      const joinRes = await worker.fetch("https://links.i-gymyouth.org/s/join", { redirect: "manual" });
+      assert.equal(joinRes.status, 302);
+      assert.equal(joinRes.headers.get("location"), "https://i-gymyouth.org/get-involved");
+
+      const joinQr = await worker.fetch("https://links.i-gymyouth.org/qr/join.svg");
+      assert.equal(joinQr.status, 200);
+      assert.match(await joinQr.text(), /links\.i-gymyouth\.org\/s\/join/);
+    } finally {
+      geoHiveDown = false;
+    }
   });
 });

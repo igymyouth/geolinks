@@ -9,6 +9,8 @@
   - `igymweb` does not yet link to `links.i-gymyouth.org` in nav/footer.
   - Shortlink click analytics are aggregate counters only (no per-visitor data, by design).
 - **Recently Completed:** added a Workerd test proving `/s/[slug]` returns `404` (no `Location`) when the GeoHive target resolves to an unsafe scheme (`javascript:`), covering the `resolveSafeTargetUrl()` guardrail end-to-end.
+- **Audit High H-4 + cache hardening fixed (local, uncommitted):** `resolveSafeTargetUrl()` relative branch now rejects backslash/control forms (`/\evil.example`, `/<TAB>/evil.example`) and verifies the parsed origin before returning path+query+fragment. Middleware cache keys include only the `tag`/`q` params the blog actually reads — arbitrary query strings no longer bust `caches.default`.
+- **Test coverage expansion:** parametrized unsafe-target matrix (data/vbscript/file/ftp/case/space/tab JS, protocol-relative, backslash, tab-relative), unsafe feed link dropped at ingestion, XSS blog title/body inert, unknown `/blog` + `/c` 404s, QR unsafe-404 + determinism + `s-maxage=86400`, GeoHive-down fallback (`/s/join`, `/qr/join.svg`), and exact middleware↔`_headers` CSP equality.
 - **Recommended Next Steps:** see the two pending items under "Next Steps (Deployment & Edge Polish)" below (Service Binding, then `igymweb` link-out).
 
 ## Tooling & CI (2026-12-10)

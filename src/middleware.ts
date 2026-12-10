@@ -24,7 +24,17 @@ export const onRequest = defineMiddleware(async (context, next) => {
   const isStaticAsset = /\.[a-z0-9]{2,8}$/i.test(cleanPath) && !cleanPath.endsWith(".svg") && !cleanPath.endsWith(".xml") && !cleanPath.endsWith(".json");
 
   const cache = request.method === "GET" && !isStaticAsset ? getWorkersDefaultCache() : undefined;
-  const cacheKey = cache ? new Request(`${url.origin}${url.pathname}${url.search}`, { method: "GET" }) : null;
+  // Cache keys include only the query params pages actually read (blog tag/q
+  // filtering); arbitrary query strings must not bust caches.default.
+  const cacheSearch = new URLSearchParams();
+  for (const key of ["tag", "q"]) {
+    const value = url.searchParams.get(key);
+    if (value) cacheSearch.set(key, value);
+  }
+  const cacheQuery = cacheSearch.toString();
+  const cacheKey = cache
+    ? new Request(`${url.origin}${url.pathname}${cacheQuery ? `?${cacheQuery}` : ""}`, { method: "GET" })
+    : null;
 
   if (cache && cacheKey) {
     try {
