@@ -31,6 +31,7 @@ export const GET: APIRoute = async ({ params, url }) => {
       const bundle = await fetchGeoLinksBundle(env, { profileHandle: handle });
       const exists =
         handle === "global" ||
+        bundle.profile?.handle === handle ||
         bundle.profiles.some((p) => p.handle === handle) ||
         bundle.chapterStats.chapters.some((c) => c.code === handle);
       if (exists) {
@@ -57,7 +58,19 @@ export const GET: APIRoute = async ({ params, url }) => {
     });
   }
 
-  const svg = renderQrSvg(targetUrl, { label: qrLabel });
+  let svg: string;
+  try {
+    svg = renderQrSvg(targetUrl, { label: qrLabel });
+  } catch {
+    return new Response("QR generation failed.", {
+      status: 500,
+      headers: {
+        "content-type": "text/plain; charset=utf-8",
+        "cache-control": "no-store",
+        "Content-Security-Policy": "default-src 'none'; sandbox",
+      },
+    });
+  }
 
   return new Response(svg, {
     status: 200,

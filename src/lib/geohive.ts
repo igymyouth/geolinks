@@ -207,9 +207,10 @@ function setMemCache(key: string, value: unknown, expiresAt: number): void {
 interface FetchJsonResult<T> {
   data: T | null;
   status: number | null;
-  // True only for transport failures (network/timeout/5xx/invalid JSON).
-  // Authoritative HTTP answers (200, 404, other 4xx) are not transport
-  // failures and must not trigger curated-fallback substitution.
+  // True for transport failures (network/timeout/5xx/auth-or-rate-limit
+  // 401/403/429/3xx/invalid JSON). Authoritative answers (404, other 4xx,
+  // and well-formed 200s) are not transport failures and must not trigger
+  // curated-fallback substitution.
   transportFailed: boolean;
 }
 
@@ -222,7 +223,9 @@ async function fetchJsonStatus<T>(
   const base = getGeoHiveBaseUrl(runtimeEnv);
   const url = `${base}${path}`;
   const now = Date.now();
-  const cached = memCache.get(url);
+  // ttlMs === 0 means "fresh": bypass the cache read (and the write below
+  // expires immediately), used by the resolve fallback path after an outage.
+  const cached = ttlMs > 0 ? memCache.get(url) : undefined;
   if (cached && cached.expiresAt > now) {
     return cached.value as FetchJsonResult<T>;
   }
@@ -235,7 +238,13 @@ async function fetchJsonStatus<T>(
       signal: controller.signal,
     });
     if (!res.ok) {
-      const transportFailed = res.status >= 500;
+      const transportFailed =
+        res.status >= 500 || res.status === 401 || res.status === 403 || res.status === 429 || (res.status >= 300 && res.status < 400);
+      try {
+        await res.body?.cancel();
+      } catch {
+        // Body hygiene only; ignore cancel failures.
+      }
       const result: FetchJsonResult<T> = { data: null, status: res.status, transportFailed };
       // Negative-cache authoritative failures (e.g. resolve 404) briefly to
       // bound upstream amplification. Transport failures are deliberately
@@ -244,6 +253,10 @@ async function fetchJsonStatus<T>(
         setMemCache(url, result, now + options.negativeTtlMs);
       }
       return result;
+    }
+    if (res.status === 204) {
+      // No Content is an authoritative empty answer, not a transport failure.
+      return { data: null, status: res.status, transportFailed: false };
     }
     let data: T;
     try {
@@ -289,7 +302,7 @@ function normalizeTagList(raw: unknown): string[] {
     }
     return trimmed
       .split(",")
-      .map((s) => s.trim().toLowerCase())
+      .map((s) => s.trim().toLowerCase().slice(0, 50))
       .filter(Boolean)
       .slice(0, 12);
   }
@@ -297,6 +310,7 @@ function normalizeTagList(raw: unknown): string[] {
 }
 
 function normalizeLinkItem(raw: Record<string, unknown>, index: number): GeoLinkItem | null {
+  if (!raw || typeof raw !== "object") return null;
   const safeUrl = resolveSafeTargetUrl(String(raw.url ?? ""));
   const title = String(raw.title ?? "").trim();
   if (!safeUrl || !title) return null;
@@ -311,9 +325,14 @@ function normalizeLinkItem(raw: Record<string, unknown>, index: number): GeoLink
   const rawSlug = String(raw.slug ?? "").trim().toLowerCase();
   const slug = rawSlug && /^[a-z0-9][a-z0-9-]{0,100}$/.test(rawSlug) ? rawSlug : null;
 
+  const rawProfileHandle = String(raw.profileHandle ?? raw.profile_handle ?? "global").trim().toLowerCase();
+  const rawChapterCode = raw.chapterCode || raw.chapter_code
+    ? String(raw.chapterCode ?? raw.chapter_code).trim().toLowerCase()
+    : null;
+
   return {
     id: String(raw.id ?? `lnk_${index}`),
-    profileHandle: String(raw.profileHandle ?? raw.profile_handle ?? "global").trim().toLowerCase() || "global",
+    profileHandle: /^[a-z0-9][a-z0-9_-]{0,63}$/.test(rawProfileHandle) ? rawProfileHandle : "global",
     kind,
     slug,
     shortSlug,
@@ -324,11 +343,9 @@ function normalizeLinkItem(raw: Record<string, unknown>, index: number): GeoLink
     category: String(raw.category ?? "Resources").trim() || "Resources",
     tags: normalizeTagList(raw.tags ?? raw.tags_json),
     authorName: String(raw.authorName ?? raw.author_name ?? "I-GYM").trim(),
-    chapterCode: raw.chapterCode || raw.chapter_code
-      ? String(raw.chapterCode ?? raw.chapter_code).trim().toLowerCase()
-      : null,
+    chapterCode: rawChapterCode && /^[a-z]{2}$/.test(rawChapterCode) ? rawChapterCode : null,
     isPinned: Boolean(raw.isPinned ?? raw.is_pinned),
-    publishedAt: String(raw.publishedAt ?? raw.published_at ?? raw.created_at ?? new Date().toISOString()),
+    publishedAt: String(raw.publishedAt ?? raw.published_at ?? raw.created_at ?? ""),
     sortOrder: Number.isFinite(Number(raw.sortOrder ?? raw.sort_order))
       ? Number(raw.sortOrder ?? raw.sort_order)
       : index * 10,
@@ -337,6 +354,7 @@ function normalizeLinkItem(raw: Record<string, unknown>, index: number): GeoLink
 }
 
 function normalizeProfile(raw: Record<string, unknown>): GeoLinkProfile | null {
+  if (!raw || typeof raw !== "object") return null;
   const handle = String(raw.handle ?? "").trim().toLowerCase();
   const displayName = String(raw.displayName ?? raw.display_name ?? "").trim();
   if (!handle || !displayName) return null;
@@ -355,7 +373,7 @@ function normalizeProfile(raw: Record<string, unknown>): GeoLinkProfile | null {
 
 export async function fetchGeoLinksBundle(
   runtimeEnv?: Record<string, unknown>,
-  options: { profileHandle?: string } = {},
+  options: { profileHandle?: string; fresh?: boolean } = {},
 ): Promise<GeoLinksBundle> {
   const handle = (options.profileHandle || "global").trim().toLowerCase() || "global";
   const query = handle !== "global" ? `?profile=${encodeURIComponent(handle)}` : "";
@@ -367,7 +385,7 @@ export async function fetchGeoLinksBundle(
       links?: Array<Record<string, unknown>>;
       bioLinks?: Array<Record<string, unknown>>;
       blogPosts?: Array<Record<string, unknown>>;
-    }>(`/api/public/links${query}`, runtimeEnv),
+    }>(`/api/public/links${query}`, runtimeEnv, options.fresh ? 0 : 30_000),
     fetchJsonSafe<{
       chapters?: Array<{ code?: string; name?: string; flag?: string; members?: number }>;
     }>("/api/public/chapters", runtimeEnv),
@@ -380,12 +398,21 @@ export async function fetchGeoLinksBundle(
   ]);
 
   const linksRes = linksResult.data;
-  const linksTransportFailed = linksResult.transportFailed;
+  // A 200 with none of the expected arrays is a malformed shape, not an
+  // authoritative empty registry — treat it as a transport failure so the
+  // curated fallback remains available for resilience.
+  const linksShapeValid =
+    !!linksRes &&
+    (Array.isArray(linksRes.links) || Array.isArray(linksRes.bioLinks) || Array.isArray(linksRes.blogPosts));
+  const linksTransportFailed =
+    linksResult.transportFailed || (linksResult.status === 200 && !linksShapeValid);
 
   const chapters: GeoHiveChapterSummary[] = Array.isArray(chaptersRes?.chapters)
     ? chaptersRes.chapters
         .filter(
           (c) =>
+            !!c &&
+            typeof c === "object" &&
             typeof c.code === "string" &&
             /^[a-z]{2}$/.test(c.code.trim().toLowerCase()) &&
             typeof c.name === "string",
@@ -401,7 +428,7 @@ export async function fetchGeoLinksBundle(
   const membersCount = chapters.reduce((sum, c) => sum + c.members, 0);
   const upcomingEvents: GeoHiveEventSummary[] = Array.isArray(eventsRes?.events)
     ? eventsRes.events
-        .filter((e) => typeof e.slug === "string" && typeof e.title === "string")
+        .filter((e) => !!e && typeof e === "object" && typeof e.slug === "string" && typeof e.title === "string")
         .slice(0, 4)
         .map((e) => ({
           slug: String(e.slug),
@@ -438,11 +465,16 @@ export async function fetchGeoLinksBundle(
     .map((item, idx) => normalizeLinkItem(item, idx))
     .filter((item): item is GeoLinkItem => item !== null);
 
-  // Belt-and-braces: dedupe by id in case of overlapping arrays.
-  const seenLinkIds = new Set<string>();
+  // Belt-and-braces: dedupe by id in case of overlapping arrays. Items with
+  // synthetic ids (missing upstream id) dedupe on a content composite so
+  // subset-only shapes cannot double-render either.
+  const seenLinkKeys = new Set<string>();
   const dedupedRemoteLinks = parsedRemoteLinks.filter((item) => {
-    if (seenLinkIds.has(item.id)) return false;
-    seenLinkIds.add(item.id);
+    const key = item.id.startsWith("lnk_")
+      ? `${item.kind}|${item.slug ?? ""}|${item.shortSlug ?? ""}|${item.url}|${item.title}`
+      : item.id;
+    if (seenLinkKeys.has(key)) return false;
+    seenLinkKeys.add(key);
     return true;
   });
 
@@ -511,6 +543,18 @@ export async function fetchGeoLinksBundle(
         chapterCode: matchedChapter.code,
         websiteUrl: chapterWebsiteUrl,
       };
+    } else if (handle === "global" && source === "geohive") {
+      // Authoritative-empty: render a generic global profile instead of the
+      // curated fallback bio while claiming GeoHive-Live provenance.
+      activeProfile = {
+        handle: "global",
+        displayName: "I-GYM Field Links",
+        eyebrow: "GeoHive",
+        bio: "",
+        locationLabel: "Global Network",
+        chapterCode: null,
+        websiteUrl: "https://i-gymyouth.org",
+      };
     } else {
       activeProfile = FALLBACK_PROFILES[0];
     }
@@ -531,7 +575,10 @@ export async function fetchGeoLinksBundle(
 
   const blogPosts = allLinks
     .filter((l) => l.kind === "blog" && (handle === "global" || l.profileHandle === handle || l.chapterCode === handle))
-    .sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt) || a.sortOrder - b.sortOrder);
+    .sort(
+      (a, b) =>
+        (Date.parse(b.publishedAt) || 0) - (Date.parse(a.publishedAt) || 0) || a.sortOrder - b.sortOrder,
+    );
 
   const tagSet = new Set<string>();
   for (const post of blogPosts) {
@@ -573,21 +620,26 @@ export async function resolveGeoShortlink(
 
   if (!remote.transportFailed) {
     // Authoritative GeoHive answer: a 404 (deleted/unknown slug) or a 200
-    // with an unsafe/missing target must not resurrect curated fallbacks.
-    if (!remote.data) return null;
-    const targetUrl = resolveSafeTargetUrl(remote.data.targetUrl ?? remote.data.url);
-    if (!targetUrl) return null;
-    return {
-      slug,
-      targetUrl,
-      title: String(remote.data.title || slug),
-      source: "geohive",
-    };
+    // with an unsafe target must not resurrect curated fallbacks.
+    if (remote.status === 404) return null;
+    const rawTarget = remote.data?.targetUrl ?? remote.data?.url;
+    if (typeof rawTarget === "string" && rawTarget) {
+      const targetUrl = resolveSafeTargetUrl(rawTarget);
+      if (!targetUrl) return null;
+      return {
+        slug,
+        targetUrl,
+        title: String(remote.data?.title || slug),
+        source: "geohive",
+      };
+    }
+    // Malformed 200 (no target field at all): treat like a transport
+    // failure and fall through to the outage-resilience path below.
   }
 
   // Transport failure only (network/timeout/5xx/invalid JSON): curated
   // fallback bundle + FALLBACK_LINKS are allowed for outage resilience.
-  const bundle = await fetchGeoLinksBundle(runtimeEnv);
+  const bundle = await fetchGeoLinksBundle(runtimeEnv, { fresh: true });
   const bundleMatch = bundle.allLinks.find((l) => l.shortSlug === slug);
   if (bundleMatch) {
     const safeTarget = resolveSafeTargetUrl(bundleMatch.url);
@@ -601,6 +653,11 @@ export async function resolveGeoShortlink(
       source: bundle.source,
     };
   }
+
+  // Cross-endpoint guard: if the bundle itself answered authoritatively
+  // (source "geohive", possibly empty), curated fallbacks stay buried even
+  // though the resolve call failed at transport level.
+  if (bundle.source !== "fallback") return null;
 
   const fallbackMatch = FALLBACK_LINKS.find((l) => l.shortSlug === slug);
   if (!fallbackMatch) return null;

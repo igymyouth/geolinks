@@ -31,7 +31,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
   const cacheSearch = new URLSearchParams();
   if (isBlogPath) {
     for (const key of ["tag", "q"]) {
-      const value = (url.searchParams.get(key) || "").trim().toLowerCase();
+      const value = (url.searchParams.get(key) || "").trim().toLowerCase().slice(0, 100);
       if (value) cacheSearch.set(key, value);
     }
   }

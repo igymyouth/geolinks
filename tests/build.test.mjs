@@ -55,6 +55,7 @@ describe("GeoLinks Workerd SSR & Shortlink / QR Integration", () => {
   let mockPort = 0;
   let worker;
   let geoHiveDown = false;
+  let malformedJoin = false;
   let linksFetchCount = 0;
   const hitSlugs = [];
   const persistDir = path.join(ROOT, ".astro", `wrangler-test-${Date.now()}`);
@@ -91,6 +92,17 @@ describe("GeoLinks Workerd SSR & Shortlink / QR Integration", () => {
             targetUrl: "https://i-gymyouth.org/ca",
             title: "Mock Canadian Atlas",
           }));
+          return;
+        }
+        if (slug === "events") {
+          // Transport failure on resolve while the bundle stays authoritative:
+          // must NOT resurrect the FALLBACK_LINKS "events" slug.
+          res.statusCode = 500;
+          res.end(JSON.stringify({ error: "boom" }));
+          return;
+        }
+        if (slug === "join" && malformedJoin) {
+          res.end(JSON.stringify({ unexpected: true }));
           return;
         }
         if (slug === "evil-short") {
@@ -456,6 +468,10 @@ describe("GeoLinks Workerd SSR & Shortlink / QR Integration", () => {
 
     const unsafeQr = await worker.fetch("https://links.i-gymyouth.org/qr/unsafe-data.svg");
     assert.equal(unsafeQr.status, 404);
+
+    const profileQr = await worker.fetch("https://links.i-gymyouth.org/qr/profile-ca.svg");
+    assert.equal(profileQr.status, 200);
+    assert.match(await profileQr.text(), /links\.i-gymyouth\.org\/c\/ca/);
   });
 
   it("serves RSS and JSON Feed for the Link Blog", async () => {
@@ -469,6 +485,26 @@ describe("GeoLinks Workerd SSR & Shortlink / QR Integration", () => {
     const feed = await jsonRes.json();
     assert.equal(feed.version, "https://jsonfeed.org/version/1.1");
     assert.equal(feed.items.length, 2);
+  });
+
+  it("does not resurrect fallback slugs across endpoints or on malformed 200s", async () => {
+    // Resolve transport-fails (500) but the bundle answered authoritatively
+    // (up, slug absent): no FALLBACK_LINKS resurrection.
+    const crossRes = await worker.fetch("https://links.i-gymyouth.org/s/events", { redirect: "manual" });
+    assert.equal(crossRes.status, 404);
+    assert.equal(crossRes.headers.get("location"), null);
+
+    // Malformed 200 (no target field) falls through to the bundle search;
+    // the bundle answers authoritatively (up, slug absent from the mock
+    // registry), so no FALLBACK_LINKS resurrection either.
+    malformedJoin = true;
+    try {
+      const malformedRes = await worker.fetch("https://links.i-gymyouth.org/s/join", { redirect: "manual" });
+      assert.equal(malformedRes.status, 404);
+      assert.equal(malformedRes.headers.get("location"), null);
+    } finally {
+      malformedJoin = false;
+    }
   });
 
   it("falls back to curated defaults when GeoHive is unreachable", async () => {

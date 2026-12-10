@@ -11,14 +11,19 @@ export const GET: APIRoute = async ({ url }) => {
 
   const itemsXml = bundle.blogPosts
     .map((post) => {
-      const link = post.slug ? `${origin}/blog/${post.slug}` : post.url;
-      const pubDate = new Date(post.publishedAt).toUTCString();
+      const link = post.slug
+        ? `${origin}/blog/${post.slug}`
+        : /^https?:\/\//i.test(post.url)
+          ? post.url
+          : `${origin}/${post.url.replace(/^\//, "")}`;
+      const parsedDate = new Date(post.publishedAt);
+      const pubDate = Number.isNaN(parsedDate.getTime()) ? "" : parsedDate.toUTCString();
       return [
         "    <item>",
         `      <title>${escapeHtml(post.title)}</title>`,
         `      <link>${escapeHtml(link)}</link>`,
         `      <guid isPermaLink="true">${escapeHtml(link)}</guid>`,
-        `      <pubDate>${escapeHtml(pubDate)}</pubDate>`,
+        ...(pubDate ? [`      <pubDate>${escapeHtml(pubDate)}</pubDate>`] : []),
         `      <description>${escapeHtml(post.summary || post.bodyMd)}</description>`,
         "    </item>",
       ].join("\n");
