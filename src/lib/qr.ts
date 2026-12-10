@@ -1,11 +1,7 @@
 import QRCode from "qrcode";
 
 export interface QrRenderOptions {
-  fg?: string;
-  bg?: string;
-  accent?: string;
   label?: string;
-  margin?: number;
 }
 
 function escapeXml(value: string): string {
@@ -21,10 +17,10 @@ function escapeXml(value: string): string {
  * Generates a crisp, survey-sheet styled SVG QR code using pure-JS QR encoding.
  */
 export function renderQrSvg(targetUrl: string, options: QrRenderOptions = {}): string {
-  const fg = options.fg || "#2B1D12";
-  const bg = options.bg || "#FFFBF3";
-  const accent = options.accent || "#B04E17";
-  const margin = Number.isFinite(options.margin) ? Math.max(1, Math.min(6, Number(options.margin))) : 3;
+  const fg = "#2B1D12";
+  const bg = "#FFFBF3";
+  const accent = "#B04E17";
+  const margin = 3;
   const label = (options.label || "").trim().slice(0, 64);
 
   const qr = QRCode.create(targetUrl, { errorCorrectionLevel: "M" });

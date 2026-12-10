@@ -37,7 +37,7 @@
     const copyTrigger = target.closest<HTMLElement>("[data-copy-shortlink]");
     if (copyTrigger) {
       const path = copyTrigger.getAttribute("data-copy-shortlink") || "";
-      const fullUrl = path.startsWith("http") ? path : `${window.location.origin}${path}`;
+      const fullUrl = `${window.location.origin}${path}`;
       try {
         await navigator.clipboard.writeText(fullUrl);
         const orig = copyTrigger.textContent;
@@ -61,7 +61,7 @@
       } else if (slug.startsWith("profile-")) {
         activeShortUrl = `${window.location.origin}/c/${encodeURIComponent(slug.slice("profile-".length))}`;
       } else {
-        activeShortUrl = `${window.location.origin}/s/${slug}`;
+        activeShortUrl = `${window.location.origin}/s/${encodeURIComponent(slug)}`;
       }
       titleEl.textContent = label;
       imgEl.src = qrSrc;

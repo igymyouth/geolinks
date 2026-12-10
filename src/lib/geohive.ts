@@ -38,7 +38,6 @@ export interface GeoLinksBundle {
     membersCount: number;
     chapters: GeoHiveChapterSummary[];
   };
-  upcomingEvents: GeoHiveEventSummary[];
 }
 
 export function getGeoHiveBaseUrl(runtimeEnv?: Record<string, unknown>): string {
@@ -88,6 +87,11 @@ export function resolveSafeTargetUrl(rawUrl: string | null | undefined): string 
   }
   try {
     const parsed = new URL(trimmed);
+    // Reject userinfo (`https://trusted.example@evil.example/`) — a classic
+    // phishing shape that must never be treated as the displayed host.
+    if (parsed.username || parsed.password) return "";
+    // `http:` stays allowed by design: GeoLinks is a Linktree-style hub and
+    // some chapter/external targets are published over plain http.
     if (parsed.protocol === "https:" || parsed.protocol === "http:") {
       return parsed.toString();
     }
@@ -186,18 +190,41 @@ interface CacheEntry<T> {
 }
 
 const memCache = new Map<string, CacheEntry<unknown>>();
+const MEM_CACHE_MAX_ENTRIES = 200;
 
-async function fetchJsonSafe<T>(
+function setMemCache(key: string, value: unknown, expiresAt: number): void {
+  // Refresh insertion order on overwrite, then evict oldest past the cap so
+  // unbounded distinct slugs/handles cannot grow the isolate cache forever.
+  if (memCache.has(key)) memCache.delete(key);
+  memCache.set(key, { value, expiresAt });
+  while (memCache.size > MEM_CACHE_MAX_ENTRIES) {
+    const oldest = memCache.keys().next().value;
+    if (oldest === undefined) break;
+    memCache.delete(oldest);
+  }
+}
+
+interface FetchJsonResult<T> {
+  data: T | null;
+  status: number | null;
+  // True only for transport failures (network/timeout/5xx/invalid JSON).
+  // Authoritative HTTP answers (200, 404, other 4xx) are not transport
+  // failures and must not trigger curated-fallback substitution.
+  transportFailed: boolean;
+}
+
+async function fetchJsonStatus<T>(
   path: string,
   runtimeEnv?: Record<string, unknown>,
   ttlMs = 30_000,
-): Promise<T | null> {
+  options: { negativeTtlMs?: number } = {},
+): Promise<FetchJsonResult<T>> {
   const base = getGeoHiveBaseUrl(runtimeEnv);
   const url = `${base}${path}`;
   const now = Date.now();
   const cached = memCache.get(url);
   if (cached && cached.expiresAt > now) {
-    return cached.value as T;
+    return cached.value as FetchJsonResult<T>;
   }
 
   const controller = new AbortController();
@@ -207,15 +234,40 @@ async function fetchJsonSafe<T>(
       headers: { accept: "application/json" },
       signal: controller.signal,
     });
-    if (!res.ok) return null;
-    const data = (await res.json()) as T;
-    memCache.set(url, { value: data, expiresAt: now + ttlMs });
-    return data;
+    if (!res.ok) {
+      const transportFailed = res.status >= 500;
+      const result: FetchJsonResult<T> = { data: null, status: res.status, transportFailed };
+      // Negative-cache authoritative failures (e.g. resolve 404) briefly to
+      // bound upstream amplification. Transport failures are deliberately
+      // not cached, so recovery/outage fallback stays responsive.
+      if (!transportFailed && options.negativeTtlMs) {
+        setMemCache(url, result, now + options.negativeTtlMs);
+      }
+      return result;
+    }
+    let data: T;
+    try {
+      data = (await res.json()) as T;
+    } catch {
+      return { data: null, status: res.status, transportFailed: true };
+    }
+    const result: FetchJsonResult<T> = { data, status: res.status, transportFailed: false };
+    setMemCache(url, result, now + ttlMs);
+    return result;
   } catch {
-    return null;
+    return { data: null, status: null, transportFailed: true };
   } finally {
     clearTimeout(timer);
   }
+}
+
+async function fetchJsonSafe<T>(
+  path: string,
+  runtimeEnv?: Record<string, unknown>,
+  ttlMs = 30_000,
+): Promise<T | null> {
+  const result = await fetchJsonStatus<T>(path, runtimeEnv, ttlMs);
+  return result.data;
 }
 
 function normalizeTagList(raw: unknown): string[] {
@@ -257,7 +309,7 @@ function normalizeLinkItem(raw: Record<string, unknown>, index: number): GeoLink
     String(raw.shortSlug ?? raw.short_slug ?? ""),
   ) || null;
   const rawSlug = String(raw.slug ?? "").trim().toLowerCase();
-  const slug = rawSlug && /^[a-z0-9][a-z0-9-]{1,100}$/.test(rawSlug) ? rawSlug : null;
+  const slug = rawSlug && /^[a-z0-9][a-z0-9-]{0,100}$/.test(rawSlug) ? rawSlug : null;
 
   return {
     id: String(raw.id ?? `lnk_${index}`),
@@ -308,8 +360,8 @@ export async function fetchGeoLinksBundle(
   const handle = (options.profileHandle || "global").trim().toLowerCase() || "global";
   const query = handle !== "global" ? `?profile=${encodeURIComponent(handle)}` : "";
 
-  const [linksRes, chaptersRes, eventsRes, configRes] = await Promise.all([
-    fetchJsonSafe<{
+  const [linksResult, chaptersRes, eventsRes, configRes] = await Promise.all([
+    fetchJsonStatus<{
       profile?: Record<string, unknown>;
       profiles?: Array<Record<string, unknown>>;
       links?: Array<Record<string, unknown>>;
@@ -324,15 +376,22 @@ export async function fetchGeoLinksBundle(
     }>("/api/public/events", runtimeEnv),
     fetchJsonSafe<{
       featureFlags?: { publicBannerText?: string };
-      configs?: Record<string, unknown>;
     }>("/api/public/config", runtimeEnv),
   ]);
 
+  const linksRes = linksResult.data;
+  const linksTransportFailed = linksResult.transportFailed;
+
   const chapters: GeoHiveChapterSummary[] = Array.isArray(chaptersRes?.chapters)
     ? chaptersRes.chapters
-        .filter((c) => typeof c.code === "string" && typeof c.name === "string")
+        .filter(
+          (c) =>
+            typeof c.code === "string" &&
+            /^[a-z]{2}$/.test(c.code.trim().toLowerCase()) &&
+            typeof c.name === "string",
+        )
         .map((c) => ({
-          code: String(c.code).toLowerCase(),
+          code: String(c.code).trim().toLowerCase(),
           name: String(c.name),
           flag: String(c.flag || ""),
           members: Number(c.members || 0),
@@ -353,33 +412,25 @@ export async function fetchGeoLinksBundle(
         }))
     : [];
 
-  const bannerFromGeoLinks =
-    configRes?.configs &&
-    typeof configRes.configs["geolinks.settings"] === "object" &&
-    configRes.configs["geolinks.settings"] !== null &&
-    typeof (configRes.configs["geolinks.settings"] as Record<string, unknown>).bannerText === "string"
-      ? String((configRes.configs["geolinks.settings"] as Record<string, unknown>).bannerText)
-      : "";
-  const bannerText = (
-    bannerFromGeoLinks ||
-    configRes?.featureFlags?.publicBannerText ||
-    ""
-  ).trim();
+  const bannerText = (configRes?.featureFlags?.publicBannerText || "").trim();
 
   let source: "geohive" | "fallback" = "fallback";
   let rawCombinedLinks: Array<Record<string, unknown>> = [];
-  if (linksRes && (Array.isArray(linksRes.links) || Array.isArray(linksRes.bioLinks) || Array.isArray(linksRes.blogPosts))) {
-    // GeoHive's /api/public/links contract: `links` is the full set and
-    // bioLinks/blogPosts are overlapping subsets of it. Prefer `links` when
-    // present; only combine the subsets for older response shapes.
-    rawCombinedLinks = Array.isArray(linksRes.links)
-      ? linksRes.links
-      : [
-          ...(Array.isArray(linksRes.bioLinks) ? linksRes.bioLinks : []),
-          ...(Array.isArray(linksRes.blogPosts) ? linksRes.blogPosts : []),
-        ];
-    if (rawCombinedLinks.length > 0) {
-      source = "geohive";
+  if (!linksTransportFailed) {
+    // Authoritative GeoHive answer (200 — even with an empty links array —
+    // or another non-transport HTTP result): the published registry is
+    // empty, so curated fallback links must not be resurrected.
+    source = "geohive";
+    if (linksRes) {
+      // GeoHive's /api/public/links contract: `links` is the full set and
+      // bioLinks/blogPosts are overlapping subsets of it. Prefer `links` when
+      // present; only combine the subsets for older response shapes.
+      rawCombinedLinks = Array.isArray(linksRes.links)
+        ? linksRes.links
+        : [
+            ...(Array.isArray(linksRes.bioLinks) ? linksRes.bioLinks : []),
+            ...(Array.isArray(linksRes.blogPosts) ? linksRes.blogPosts : []),
+          ];
     }
   }
 
@@ -402,8 +453,8 @@ export async function fetchGeoLinksBundle(
   if (upcomingEvents.length > 0) {
     const existingUrls = new Set(allLinks.map((l) => l.url));
     const evt = upcomingEvents[0];
-    const evtUrl = `${baseUrl}/events/${encodeURIComponent(evt.slug)}`;
-    if (!existingUrls.has(evtUrl)) {
+    const evtUrl = resolveSafeTargetUrl(`${baseUrl}/events/${encodeURIComponent(evt.slug)}`);
+    if (evtUrl && !existingUrls.has(evtUrl)) {
       allLinks.unshift({
         id: `live_evt_${evt.slug}`,
         profileHandle: evt.chapterCode || "global",
@@ -433,7 +484,9 @@ export async function fetchGeoLinksBundle(
     : [];
 
   const profileFromLinksRes = linksRes?.profile ? normalizeProfile(linksRes.profile) : null;
-  const profiles = remoteProfiles.length > 0 ? remoteProfiles : FALLBACK_PROFILES;
+  // Profiles fall back to curated defaults only on transport failure of the
+  // links fetch — a present-but-empty authoritative profiles array stays empty.
+  const profiles = linksTransportFailed ? FALLBACK_PROFILES : remoteProfiles;
 
   let activeProfile =
     (profileFromLinksRes && profileFromLinksRes.handle === handle ? profileFromLinksRes : null) ||
@@ -443,6 +496,12 @@ export async function fetchGeoLinksBundle(
   if (!activeProfile) {
     const matchedChapter = chapters.find((c) => c.code === handle);
     if (matchedChapter) {
+      const chapterWebsiteUrl =
+        resolveSafeTargetUrl(
+          /^[a-z]{2}$/.test(matchedChapter.code)
+            ? `https://i-gymyouth.org/${matchedChapter.code}`
+            : "https://i-gymyouth.org",
+        ) || "https://i-gymyouth.org";
       activeProfile = {
         handle: matchedChapter.code,
         displayName: `I-GYM ${matchedChapter.name}`,
@@ -450,7 +509,7 @@ export async function fetchGeoLinksBundle(
         bio: `Official chapter links, outreach dispatches, and resources from I-GYM ${matchedChapter.name}.`,
         locationLabel: `${matchedChapter.name} · ${matchedChapter.members} members`,
         chapterCode: matchedChapter.code,
-        websiteUrl: `https://i-gymyouth.org/${matchedChapter.code}`,
+        websiteUrl: chapterWebsiteUrl,
       };
     } else {
       activeProfile = FALLBACK_PROFILES[0];
@@ -464,9 +523,9 @@ export async function fetchGeoLinksBundle(
           (l) => l.profileHandle === handle || l.chapterCode === handle,
         );
 
-  const effectiveLinks = scopedLinks.length > 0 ? scopedLinks : allLinks;
-
-  const bioLinks = effectiveLinks
+  // Non-global boards with zero scoped links stay empty (explicit empty
+  // state in the UI) — never fall back to the global/all-links list.
+  const bioLinks = scopedLinks
     .filter((l) => l.kind === "bio")
     .sort((a, b) => Number(b.isPinned) - Number(a.isPinned) || a.sortOrder - b.sortOrder);
 
@@ -493,7 +552,6 @@ export async function fetchGeoLinksBundle(
       membersCount,
       chapters,
     },
-    upcomingEvents,
   };
 }
 
@@ -504,35 +562,55 @@ export async function resolveGeoShortlink(
   const slug = normalizeShortSlug(rawSlug);
   if (!slug) return null;
 
-  const remote = await fetchJsonSafe<{
+  const remote = await fetchJsonStatus<{
     slug?: string;
     targetUrl?: string;
     url?: string;
     title?: string;
-  }>(`/api/public/links/resolve?slug=${encodeURIComponent(slug)}`, runtimeEnv, 15_000);
+  }>(`/api/public/links/resolve?slug=${encodeURIComponent(slug)}`, runtimeEnv, 15_000, {
+    negativeTtlMs: 10_000,
+  });
 
-  if (remote) {
-    const targetUrl = resolveSafeTargetUrl(remote.targetUrl ?? remote.url);
-    if (targetUrl) {
-      return {
-        slug,
-        targetUrl,
-        title: String(remote.title || slug),
-        source: "geohive",
-      };
-    }
+  if (!remote.transportFailed) {
+    // Authoritative GeoHive answer: a 404 (deleted/unknown slug) or a 200
+    // with an unsafe/missing target must not resurrect curated fallbacks.
+    if (!remote.data) return null;
+    const targetUrl = resolveSafeTargetUrl(remote.data.targetUrl ?? remote.data.url);
+    if (!targetUrl) return null;
+    return {
+      slug,
+      targetUrl,
+      title: String(remote.data.title || slug),
+      source: "geohive",
+    };
   }
 
+  // Transport failure only (network/timeout/5xx/invalid JSON): curated
+  // fallback bundle + FALLBACK_LINKS are allowed for outage resilience.
   const bundle = await fetchGeoLinksBundle(runtimeEnv);
-  const match = bundle.allLinks.find((l) => l.shortSlug === slug) || FALLBACK_LINKS.find((l) => l.shortSlug === slug);
-  if (!match) return null;
-  const safeTarget = resolveSafeTargetUrl(match.url);
-  if (!safeTarget) return null;
+  const bundleMatch = bundle.allLinks.find((l) => l.shortSlug === slug);
+  if (bundleMatch) {
+    const safeTarget = resolveSafeTargetUrl(bundleMatch.url);
+    if (!safeTarget) return null;
+    return {
+      slug,
+      targetUrl: safeTarget,
+      title: bundleMatch.title,
+      // Bundle-sourced matches keep the bundle's source; fallback-bundle
+      // matches stay "fallback" so no hit ping is sent (see /s/[slug]).
+      source: bundle.source,
+    };
+  }
+
+  const fallbackMatch = FALLBACK_LINKS.find((l) => l.shortSlug === slug);
+  if (!fallbackMatch) return null;
+  const safeFallbackTarget = resolveSafeTargetUrl(fallbackMatch.url);
+  if (!safeFallbackTarget) return null;
 
   return {
     slug,
-    targetUrl: safeTarget,
-    title: match.title,
-    source: bundle.source,
+    targetUrl: safeFallbackTarget,
+    title: fallbackMatch.title,
+    source: "fallback",
   };
 }

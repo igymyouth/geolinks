@@ -20,12 +20,15 @@ export const GET: APIRoute = async ({ params, url, locals }) => {
   }
 
   // Optional non-blocking aggregate hit counter ping when backed by live GeoHive.
+  // Fallback-sourced matches never ping. Fire-and-forget (via waitUntil when
+  // available) but bounded by a 2s timeout so a slow upstream cannot pile up.
   if (resolved.source === "geohive") {
     const base = getGeoHiveBaseUrl(env);
     const hitPromise = fetch(`${base}/api/public/links/hit`, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ slug: resolved.slug }),
+      signal: AbortSignal.timeout(2000),
     }).catch(() => {});
     const cfCtx = (locals as { cfContext?: { waitUntil?: (p: Promise<unknown>) => void } })?.cfContext;
     if (cfCtx?.waitUntil) {
@@ -41,7 +44,7 @@ export const GET: APIRoute = async ({ params, url, locals }) => {
     status: 302,
     headers: {
       Location: location,
-      "Cache-Control": "public, max-age=60, s-maxage=300",
+      "Cache-Control": "public, max-age=60, s-maxage=60",
       "X-GeoLinks-Source": resolved.source,
     },
   });

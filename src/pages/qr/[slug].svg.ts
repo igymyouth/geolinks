@@ -52,6 +52,7 @@ export const GET: APIRoute = async ({ params, url }) => {
       headers: {
         "content-type": "text/plain; charset=utf-8",
         "cache-control": "no-store",
+        "Content-Security-Policy": "default-src 'none'; sandbox",
       },
     });
   }
@@ -62,7 +63,8 @@ export const GET: APIRoute = async ({ params, url }) => {
     status: 200,
     headers: {
       "content-type": "image/svg+xml; charset=utf-8",
-      "cache-control": "public, max-age=300, s-maxage=86400, stale-while-revalidate=604800",
+      "cache-control": "public, max-age=300, s-maxage=3600, stale-while-revalidate=86400",
+      "Content-Security-Policy": "default-src 'none'; sandbox",
     },
   });
 };

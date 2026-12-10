@@ -17,7 +17,7 @@ export const prerender = true;
         <code>links.i-gymyouth.org</code> (&ldquo;GeoLinks&rdquo;).
       </p>
       <p class="mono" style="font-size: 0.82rem; margin-bottom: 0;">
-        Last updated: December 9, 2026 ·{" "}
+        Last updated: December 11, 2026 ·{" "}
         <a href="https://i-gymyouth.org/privacy" target="_blank" rel="noopener noreferrer">i-gymyouth.org/privacy</a> ·{" "}
         <a href="https://geohive.i-gymyouth.org/privacy" target="_blank" rel="noopener noreferrer">geohive.i-gymyouth.org/privacy</a>
       </p>
@@ -37,8 +37,11 @@ export const prerender = true;
         <h2>2. Shortlinks &amp; QR Codes (<code>/s/&lt;slug&gt;</code>, <code>/qr/&lt;slug&gt;.svg</code>)</h2>
         <p>
           When you visit a GeoLinks shortlink, Cloudflare Workers resolves the destination URL from GeoHive&rsquo;s
-          published link registry and may record an aggregate, non-personal click counter per link slug. We do not store
-          visitor IP addresses, browser fingerprints, or personal profiles in GeoLinks link counters.
+          published link registry and may record an aggregate, non-personal click counter per link slug. The hit
+          request GeoLinks sends to GeoHive contains only the shortlink slug — no IP address, browser fingerprint, or
+          personal profile — and we do not store visitor IPs or fingerprints in GeoLinks link counters. Aggregate
+          per-slug counters are retained in GeoHive while the corresponding shortlink service operates, so link
+          owners can see totals; they are not linked to individual visitors.
         </p>
 
         <h2>3. Youth &amp; Student Participation</h2>
@@ -48,10 +51,18 @@ export const prerender = true;
           parent, guardian, or supervising educator.
         </p>
 
-        <h2>4. Infrastructure &amp; Contact</h2>
+        <h2>4. Infrastructure, CDN &amp; Contact</h2>
         <p>
-          GeoLinks runs on Cloudflare Workers and loads typography from Google Fonts. For privacy inquiries or removal
-          requests, contact <a href="mailto:igymyouth@gmail.com">igymyouth@gmail.com</a>.
+          GeoLinks runs on Cloudflare Workers behind Cloudflare&rsquo;s CDN/network. Cloudflare processes requests to
+          deliver, cache, and secure this site — as part of that infrastructure processing it receives request data
+          such as IP address and user-agent and may keep operational/security logs under Cloudflare&rsquo;s own
+          policies, even though GeoLinks&rsquo; shortlink counters described above store no per-visitor data.
+        </p>
+        <p>
+          GeoLinks also loads typography from Google Fonts (<code>fonts.googleapis.com</code> /
+          <code>fonts.gstatic.com</code>). When your browser fetches those fonts, Google receives your IP address and
+          user-agent (and the page referrer) for that request. For privacy inquiries or removal requests, contact{" "}
+          <a href="mailto:igymyouth@gmail.com">igymyouth@gmail.com</a>.
         </p>
       </article>
     </div>

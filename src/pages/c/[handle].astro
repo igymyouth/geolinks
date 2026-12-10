@@ -1,18 +1,34 @@
 ---
 import Layout from "../../layouts/Layout.astro";
 import { getRuntimeEnv } from "../../lib/cf-env";
-import { extractDomain, fetchGeoLinksBundle } from "../../lib/geohive";
+import { extractDomain, fetchGeoLinksBundle, type GeoLinksBundle } from "../../lib/geohive";
+import { FALLBACK_PROFILES } from "../../data/fallback-links";
 
 export const prerender = false;
 
 const env = await getRuntimeEnv();
 const handle = (Astro.params.handle || "global").trim().toLowerCase();
-const bundle = await fetchGeoLinksBundle(env, { profileHandle: handle });
+// Validate before any upstream fetch: malformed handles 404 fast-path
+// without amplifying requests to GeoHive.
+const isValidHandle = /^[a-z0-9][a-z0-9_-]{0,63}$/.test(handle);
+const emptyBundle: GeoLinksBundle = {
+  source: "fallback",
+  profile: FALLBACK_PROFILES[0],
+  profiles: [],
+  bioLinks: [],
+  blogPosts: [],
+  allLinks: [],
+  tags: [],
+  bannerText: "",
+  chapterStats: { chaptersCount: 0, membersCount: 0, chapters: [] },
+};
+const bundle = isValidHandle ? await fetchGeoLinksBundle(env, { profileHandle: handle }) : emptyBundle;
 
 const isKnownChapter =
-  handle === "global" ||
-  bundle.profiles.some((p) => p.handle === handle) ||
-  bundle.chapterStats.chapters.some((c) => c.code === handle);
+  isValidHandle &&
+  (handle === "global" ||
+    bundle.profiles.some((p) => p.handle === handle) ||
+    bundle.chapterStats.chapters.some((c) => c.code === handle));
 
 if (!isKnownChapter) {
   Astro.response.status = 404;
@@ -28,7 +44,11 @@ const chapterInfo = bundle.chapterStats.chapters.find((c) => c.code === handle);
 
 <Layout
   title={isKnownChapter ? bundle.profile.displayName : "Profile Not Found"}
-  description={bundle.profile.bio}
+  description={
+    isKnownChapter
+      ? bundle.profile.bio
+      : "This GeoLinks chapter board could not be found. Return to the global I-GYM field links."
+  }
   bannerText={bundle.bannerText}
 >
   {!isKnownChapter ? (
@@ -81,6 +101,12 @@ const chapterInfo = bundle.chapterStats.chapters.find((c) => c.code === handle);
                 {bundle.bioLinks.length} active
               </span>
             </div>
+            {bundle.bioLinks.length === 0 ? (
+              <p class="card" style="margin: 0;">
+                No chapter links published yet for this board. Check back soon, or explore the{" "}
+                <a href="/">global field links</a>.
+              </p>
+            ) : (
             <ul class="link-stack">
               {bundle.bioLinks.map((item) => {
                 const targetHref = item.shortSlug ? `/s/${item.shortSlug}` : item.url;
@@ -113,6 +139,7 @@ const chapterInfo = bundle.chapterStats.chapters.find((c) => c.code === handle);
                 );
               })}
             </ul>
+            )}
           </div>
 
           {bundle.blogPosts.length > 0 && (

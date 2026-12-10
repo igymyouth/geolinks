@@ -6,7 +6,7 @@ const CSP_POLICY = [
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
   "font-src 'self' https://fonts.gstatic.com",
   "img-src 'self' data: blob: https://cdn.jsdelivr.net https://geohive.i-gymyouth.org",
-  "connect-src 'self' https://geohive.i-gymyouth.org https://cloudflareinsights.com",
+  "connect-src 'self' https://cloudflareinsights.com",
   "frame-ancestors 'self'",
   "object-src 'none'",
   "base-uri 'self'",
@@ -24,16 +24,20 @@ export const onRequest = defineMiddleware(async (context, next) => {
   const isStaticAsset = /\.[a-z0-9]{2,8}$/i.test(cleanPath) && !cleanPath.endsWith(".svg") && !cleanPath.endsWith(".xml") && !cleanPath.endsWith(".json");
 
   const cache = request.method === "GET" && !isStaticAsset ? getWorkersDefaultCache() : undefined;
-  // Cache keys include only the query params pages actually read (blog tag/q
-  // filtering); arbitrary query strings must not bust caches.default.
+  // Cache keys include the blog tag/q params only on /blog paths (the only
+  // pages that read them), normalized like the blog page (trim + lowercase);
+  // arbitrary query strings elsewhere must not bust caches.default.
+  const isBlogPath = cleanPath === "/blog" || cleanPath.startsWith("/blog/");
   const cacheSearch = new URLSearchParams();
-  for (const key of ["tag", "q"]) {
-    const value = url.searchParams.get(key);
-    if (value) cacheSearch.set(key, value);
+  if (isBlogPath) {
+    for (const key of ["tag", "q"]) {
+      const value = (url.searchParams.get(key) || "").trim().toLowerCase();
+      if (value) cacheSearch.set(key, value);
+    }
   }
   const cacheQuery = cacheSearch.toString();
   const cacheKey = cache
-    ? new Request(`${url.origin}${url.pathname}${cacheQuery ? `?${cacheQuery}` : ""}`, { method: "GET" })
+    ? new Request(`${url.origin}${cleanPath}${cacheQuery ? `?${cacheQuery}` : ""}`, { method: "GET" })
     : null;
 
   if (cache && cacheKey) {
@@ -57,6 +61,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
   const headers = new Headers(response.headers);
 
   headers.set("X-Content-Type-Options", "nosniff");
+  headers.set("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
   headers.set("X-Frame-Options", "SAMEORIGIN");
   headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
   headers.set("Permissions-Policy", "camera=(), microphone=(), geolocation=()");

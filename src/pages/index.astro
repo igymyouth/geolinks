@@ -23,8 +23,9 @@ for (const link of bundle.bioLinks) {
 }
 
 const latestDispatches = bundle.blogPosts.slice(0, 3);
-const totalChapters = bundle.chapterStats.chaptersCount || 30;
-const totalMembers = bundle.chapterStats.membersCount || 112;
+// Never fabricate counts: unavailable chapter stats render as "—".
+const totalChapters = bundle.chapterStats.chaptersCount || null;
+const totalMembers = bundle.chapterStats.membersCount || null;
 ---
 
 <Layout
@@ -40,7 +41,7 @@ const totalMembers = bundle.chapterStats.membersCount || 112;
         <p style="margin-bottom: 1rem;">{bundle.profile.bio}</p>
 
         <div style="display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; margin-bottom: 1.15rem;">
-          <span class="tag tag--rust">{totalChapters} Chapters · {totalMembers} Members</span>
+          <span class="tag tag--rust">{totalChapters ?? "—"} Chapters · {totalMembers ?? "—"} Members</span>
           <span class="tag tag--ochre">
             Feed: {bundle.source === "geohive" ? "GeoHive Live" : "Curated GeoHive Defaults"}
           </span>
@@ -213,7 +214,10 @@ const totalMembers = bundle.chapterStats.membersCount || 112;
           </div>
           <div style="display: flex; flex-wrap: wrap; gap: 0.5rem;">
             {bundle.chapterStats.chapters.slice(0, 16).map((ch) => (
-              <a href={`/c/${ch.code}`} class="tag">
+              <a
+                href={/^[a-z]{2}$/.test(ch.code) ? `/c/${ch.code}` : "https://i-gymyouth.org"}
+                class="tag"
+              >
                 {ch.name} ({ch.code.toUpperCase()})
               </a>
             ))}
