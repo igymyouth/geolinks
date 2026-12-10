@@ -51,6 +51,7 @@ geolinks/
 
 ```bash
 npm install
+npm run lint:style
 npm run cf-typegen
 npm run check
 npm run typecheck
@@ -58,6 +59,8 @@ npm run build
 npm test
 npm run preview
 ```
+
+CI ([.github/workflows/ci-deploy.yml](.github/workflows/ci-deploy.yml)) runs `lint:style`, `cf-typegen`, `check`, `typecheck`, `build`, and `test` on every push and pull request.
 
 ## License
 

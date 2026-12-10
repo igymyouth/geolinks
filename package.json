@@ -10,6 +10,8 @@
     "preview": "wrangler dev",
     "check": "astro check",
     "typecheck": "tsc --noEmit",
+    "lint:style": "node scripts/lint.mjs",
+    "lint": "npm run lint:style && npm run check && npm run typecheck",
     "cf-typegen": "wrangler types --include-runtime=false",
     "test": "node --test tests/*.test.mjs"
   },
