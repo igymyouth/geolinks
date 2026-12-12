@@ -34,7 +34,10 @@ export const GET: APIRoute = async ({ params, url, locals }) => {
       },
       env,
     ).catch(() => {});
-    const cfCtx = (locals as { cfContext?: { waitUntil?: (p: Promise<unknown>) => void } })?.cfContext;
+    // locals.cfContext is the Cloudflare ExecutionContext the adapter sets
+    // on every request (Runtime interface in @astrojs/cloudflare cf-helpers);
+    // declared structurally here since workers-types are not bundled.
+    const cfCtx = (locals as { cfContext?: { waitUntil: (p: Promise<unknown>) => void } })?.cfContext;
     if (cfCtx?.waitUntil) {
       cfCtx.waitUntil(hitPromise);
     }
