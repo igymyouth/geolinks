@@ -25,8 +25,10 @@ export const GET: APIRoute = async ({ url }) => {
           ? `${origin}/blog/${post.slug}`
           : externalUrl.startsWith("/")
             ? `${origin}${externalUrl}`
-            : externalUrl,
-        external_url: externalUrl.startsWith("/") ? `${origin}${externalUrl}` : externalUrl,
+            : externalUrl || `${origin}/blog`,
+        ...(externalUrl
+          ? { external_url: externalUrl.startsWith("/") ? `${origin}${externalUrl}` : externalUrl }
+          : {}),
         title: post.title,
         summary: post.summary,
         content_text: post.bodyMd || post.summary,
