@@ -83,10 +83,23 @@ export async function fetchGeoHive(
 ): Promise<Response> {
   const binding = getGeoHiveBinding(runtimeEnv);
   if (binding) {
+    let urlOriginOk = false;
     try {
-      return await binding.fetch(new Request(url, init));
+      urlOriginOk = new URL(url).origin === new URL(DEFAULT_GEOHIVE_BASE).origin;
     } catch {
-      // Fall through to HTTPS on binding transport errors.
+      urlOriginOk = false;
+    }
+    if (urlOriginOk) {
+      try {
+        return await binding.fetch(new Request(url, init));
+      } catch (err) {
+        const method = (init.method || "GET").toUpperCase();
+        const aborted = (init.signal as AbortSignal | undefined)?.aborted === true;
+        // Only idempotent reads fall back to HTTPS, and only on fast errors:
+        // an aborted signal would instantly reject the retry, and retrying
+        // the non-idempotent hit POST could double-count after a lost response.
+        if (aborted || (method !== "GET" && method !== "HEAD")) throw err;
+      }
     }
   }
   return fetch(url, init);
