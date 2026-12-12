@@ -32,7 +32,7 @@
 ## Next Steps (Deployment & Edge Polish)
 - [x] Add `CLOUDFLARE_API_TOKEN` & `CLOUDFLARE_ACCOUNT_ID` secrets to `igymyouth/geolinks` and bind custom domain `links.i-gymyouth.org` in Cloudflare Workers (live `200 OK` on `/`, `/blog`, `/qr/join.svg`).
 - [x] Add [.github/workflows/ci-deploy.yml](.github/workflows/ci-deploy.yml) for `geolinks` (verify `lint:style`, `cf-typegen`, `check`, `typecheck`, `build`, `test`, and deploy on `main`).
-- [ ] Wire optional Cloudflare Service Binding (`GEOHIVE`) in `wrangler.jsonc` so production Worker-to-Worker calls skip external TLS overhead.
+- [x] Wire Cloudflare Service Binding (`GEOHIVE`) in `wrangler.jsonc` so production Worker-to-Worker calls skip external TLS overhead — done 2026-12-12 (HTTPS fallback preserved for tests/dev).
   - *Touches:* `geolinks/wrangler.jsonc`, `geolinks/src/lib/cf-env.ts`, `geolinks/src/lib/geohive.ts`
-- [ ] Update `igymweb` navigation/footer or `igymweb.redirects` once `links.i-gymyouth.org` is live.
+- [x] Update `igymweb` navigation/footer — done 2026-12-12 (Links nav CTA + footer GeoLinks link).
   - *Touches:* `igymweb/src/components/Footer.astro`, `igymweb/src/components/Nav.astro` (or GeoHive `igymweb.redirects` config)
