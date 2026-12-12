@@ -228,23 +228,4 @@ const totalMembers = bundle.chapterStats.membersCount || null;
   </section>
 </Layout>
 
-<script>
-  const input = document.getElementById("link-filter") as HTMLInputElement | null;
-  const groups = Array.from(document.querySelectorAll<HTMLElement>("[data-link-group]"));
-
-  input?.addEventListener("input", () => {
-    const q = input.value.trim().toLowerCase();
-    for (const group of groups) {
-      const items = Array.from(group.querySelectorAll<HTMLElement>("[data-link-item]"));
-      if (items.length === 0) continue;
-      let visible = 0;
-      for (const item of items) {
-        const hay = item.getAttribute("data-search") || "";
-        const match = !q || hay.includes(q);
-        item.style.display = match ? "" : "none";
-        if (match) visible += 1;
-      }
-      group.style.display = visible > 0 ? "" : "none";
-    }
-  });
-</script>
+<script src="/scripts/link-filter.js" defer></script>

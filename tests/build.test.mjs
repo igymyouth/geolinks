@@ -320,6 +320,13 @@ describe("GeoLinks Workerd SSR & Shortlink / QR Integration", () => {
     assert.equal(res.headers.get("x-content-type-options"), "nosniff");
     assert.match(res.headers.get("strict-transport-security") || "", /max-age=31536000/);
     const html = await res.text();
+    // All page scripts are external bundles now: header script-src must not
+    // re-open 'unsafe-inline', and no inline <script> blocks remain.
+    assert.doesNotMatch(
+      res.headers.get("content-security-policy") || "",
+      /script-src[^;]*'unsafe-inline'/,
+    );
+    assert.match(html, /<script[^>]*src="\/scripts\//);
     assert.match(html, /Explore Canadian Geological Sites/);
     assert.match(html, /GeoHive Live/);
     assert.match(html, /\/s\/mock-short/);
