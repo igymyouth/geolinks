@@ -1,6 +1,6 @@
 import type { APIRoute } from "astro";
 import { getRuntimeEnv } from "../../lib/cf-env";
-import { getGeoHiveBaseUrl, resolveGeoShortlink } from "../../lib/geohive";
+import { fetchGeoHive, getGeoHiveBaseUrl, resolveGeoShortlink } from "../../lib/geohive";
 
 export const prerender = false;
 
@@ -24,12 +24,16 @@ export const GET: APIRoute = async ({ params, url, locals }) => {
   // available) but bounded by a 2s timeout so a slow upstream cannot pile up.
   if (resolved.source === "geohive") {
     const base = getGeoHiveBaseUrl(env);
-    const hitPromise = fetch(`${base}/api/public/links/hit`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ slug: resolved.slug }),
-      signal: AbortSignal.timeout(2000),
-    }).catch(() => {});
+    const hitPromise = fetchGeoHive(
+      `${base}/api/public/links/hit`,
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ slug: resolved.slug }),
+        signal: AbortSignal.timeout(2000),
+      },
+      env,
+    ).catch(() => {});
     const cfCtx = (locals as { cfContext?: { waitUntil?: (p: Promise<unknown>) => void } })?.cfContext;
     if (cfCtx?.waitUntil) {
       cfCtx.waitUntil(hitPromise);

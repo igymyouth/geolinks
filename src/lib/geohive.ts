@@ -53,6 +53,45 @@ export function getGeoHiveBaseUrl(runtimeEnv?: Record<string, unknown>): string 
   return raw.replace(/\/+$/, "");
 }
 
+export interface GeoHiveServiceBinding {
+  fetch: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
+}
+
+/**
+ * Worker-to-Worker service binding (`GEOHIVE` -> geohive Worker) when wired
+ * in wrangler.jsonc. Only used when the configured base is the production
+ * GeoHive origin, so local dev/tests against a mock GeoHive over HTTP are
+ * never hijacked by a stray binding.
+ */
+export function getGeoHiveBinding(
+  runtimeEnv?: Record<string, unknown>,
+): GeoHiveServiceBinding | null {
+  const binding = runtimeEnv?.GEOHIVE as GeoHiveServiceBinding | undefined;
+  if (!binding || typeof binding.fetch !== "function") return null;
+  try {
+    if (new URL(getGeoHiveBaseUrl(runtimeEnv)).origin !== DEFAULT_GEOHIVE_BASE) return null;
+  } catch {
+    return null;
+  }
+  return binding;
+}
+
+export async function fetchGeoHive(
+  url: string,
+  init: RequestInit,
+  runtimeEnv?: Record<string, unknown>,
+): Promise<Response> {
+  const binding = getGeoHiveBinding(runtimeEnv);
+  if (binding) {
+    try {
+      return await binding.fetch(new Request(url, init));
+    } catch {
+      // Fall through to HTTPS on binding transport errors.
+    }
+  }
+  return fetch(url, init);
+}
+
 export function getPublicSiteOrigin(requestUrl?: URL, runtimeEnv?: Record<string, unknown>): string {
   const fromRuntime =
     runtimeEnv && typeof runtimeEnv.SITE_PUBLIC_ORIGIN === "string"
@@ -233,10 +272,14 @@ async function fetchJsonStatus<T>(
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 3500);
   try {
-    const res = await fetch(url, {
-      headers: { accept: "application/json" },
-      signal: controller.signal,
-    });
+    const res = await fetchGeoHive(
+      url,
+      {
+        headers: { accept: "application/json" },
+        signal: controller.signal,
+      },
+      runtimeEnv,
+    );
     if (!res.ok) {
       const transportFailed =
         res.status >= 500 || res.status === 401 || res.status === 403 || res.status === 429 || (res.status >= 300 && res.status < 400);

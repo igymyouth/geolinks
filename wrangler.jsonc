@@ -8,6 +8,12 @@
     "binding": "ASSETS",
     "directory": "./dist"
   },
+  "services": [
+    {
+      "binding": "GEOHIVE",
+      "service": "geohive"
+    }
+  ],
   "vars": {
     "GEOHIVE_API_BASE": "https://geohive.i-gymyouth.org",
     "SITE_PUBLIC_ORIGIN": "https://links.i-gymyouth.org"
