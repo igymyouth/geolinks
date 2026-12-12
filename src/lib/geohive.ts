@@ -357,7 +357,7 @@ function normalizeProfile(raw: Record<string, unknown>): GeoLinkProfile | null {
   if (!raw || typeof raw !== "object") return null;
   const handle = String(raw.handle ?? "").trim().toLowerCase();
   const displayName = String(raw.displayName ?? raw.display_name ?? "").trim();
-  if (!handle || !displayName) return null;
+  if (!/^[a-z0-9][a-z0-9_-]{0,63}$/.test(handle) || !displayName) return null;
   return {
     handle,
     displayName,
@@ -369,6 +369,21 @@ function normalizeProfile(raw: Record<string, unknown>): GeoLinkProfile | null {
       : null,
     websiteUrl: resolveSafeTargetUrl(String(raw.websiteUrl ?? raw.website_url ?? "https://i-gymyouth.org")) || "https://i-gymyouth.org",
   };
+}
+
+/**
+ * Single source of truth for "does this handle have a board?" — used by
+ * both /c/[handle] and /qr/profile-<handle>.svg so the two routes can
+ * never disagree (a singleton profile returned for the handle counts,
+ * even when profiles[] omits it).
+ */
+export function isKnownProfileHandle(bundle: GeoLinksBundle, handle: string): boolean {
+  return (
+    handle === "global" ||
+    bundle.profile?.handle === handle ||
+    bundle.profiles.some((p) => p.handle === handle) ||
+    bundle.chapterStats.chapters.some((c) => c.code === handle)
+  );
 }
 
 export async function fetchGeoLinksBundle(

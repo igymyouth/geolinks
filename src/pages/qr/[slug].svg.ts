@@ -3,6 +3,7 @@ import { getRuntimeEnv } from "../../lib/cf-env";
 import {
   fetchGeoLinksBundle,
   getPublicSiteOrigin,
+  isKnownProfileHandle,
   normalizeShortSlug,
   resolveGeoShortlink,
 } from "../../lib/geohive";
@@ -29,11 +30,7 @@ export const GET: APIRoute = async ({ params, url }) => {
     const handle = normalizeShortSlug(rawSlug.slice("profile-".length));
     if (handle) {
       const bundle = await fetchGeoLinksBundle(env, { profileHandle: handle });
-      const exists =
-        handle === "global" ||
-        bundle.profile?.handle === handle ||
-        bundle.profiles.some((p) => p.handle === handle) ||
-        bundle.chapterStats.chapters.some((c) => c.code === handle);
+      const exists = isKnownProfileHandle(bundle, handle);
       if (exists) {
         targetUrl = handle === "global" ? `${origin}/` : `${origin}/c/${handle}`;
         qrLabel = handle === "global" ? hostLabel : `${hostLabel}/c/${handle}`;

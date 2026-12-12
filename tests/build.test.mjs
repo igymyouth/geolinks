@@ -56,6 +56,7 @@ describe("GeoLinks Workerd SSR & Shortlink / QR Integration", () => {
   let worker;
   let geoHiveDown = false;
   let malformedJoin = false;
+  let unsafeEvents = false;
   let linksFetchCount = 0;
   const hitSlugs = [];
   const persistDir = path.join(ROOT, ".astro", `wrangler-test-${Date.now()}`);
@@ -94,6 +95,16 @@ describe("GeoLinks Workerd SSR & Shortlink / QR Integration", () => {
           }));
           return;
         }
+        if (slug === "events" && unsafeEvents) {
+          // Authoritative unsafe 200 for a FALLBACK_LINKS slug: must 404
+          // rather than resurrect the curated fallback target.
+          res.end(JSON.stringify({
+            slug: "events",
+            targetUrl: "javascript:alert(1)",
+            title: "Unsafe Events Target",
+          }));
+          return;
+        }
         if (slug === "events") {
           // Transport failure on resolve while the bundle stays authoritative:
           // must NOT resurrect the FALLBACK_LINKS "events" slug.
@@ -110,16 +121,6 @@ describe("GeoLinks Workerd SSR & Shortlink / QR Integration", () => {
             slug: "evil-short",
             targetUrl: "javascript:alert(1)",
             title: "Unsafe Target",
-          }));
-          return;
-        }
-        // "events" exists in FALLBACK_LINKS: an authoritative unsafe 200
-        // must 404 rather than resurrect the curated fallback target.
-        if (slug === "events") {
-          res.end(JSON.stringify({
-            slug: "events",
-            targetUrl: "javascript:alert(1)",
-            title: "Unsafe Events Target",
           }));
           return;
         }
@@ -225,6 +226,24 @@ describe("GeoLinks Workerd SSR & Shortlink / QR Integration", () => {
               sort_order: 99,
             },
         ];
+        // Singleton-profile shape: GeoHive returns a profile for the
+        // requested handle but omits it from profiles[]. /c/<handle> and
+        // /qr/profile-<handle>.svg must agree that the board exists.
+        if (reqUrl.searchParams.get("profile") === "solo") {
+          res.end(JSON.stringify({
+            profile: {
+              handle: "solo",
+              displayName: "Solo Chapter Board",
+              eyebrow: "Solo",
+              bio: "Singleton profile board.",
+              locationLabel: "Solo",
+              websiteUrl: "https://i-gymyouth.org",
+            },
+            profiles: [],
+            links: allMockLinks,
+          }));
+          return;
+        }
         // Production GeoHive shape: `links` is the full set; bioLinks and
         // blogPosts are overlapping subsets. Guards the dedupe regression
         // where every item was rendered twice (feed length assertions below).
@@ -474,6 +493,19 @@ describe("GeoLinks Workerd SSR & Shortlink / QR Integration", () => {
     assert.match(await profileQr.text(), /links\.i-gymyouth\.org\/c\/ca/);
   });
 
+  it("keeps /c/[handle] and profile QR existence in agreement for singleton profiles", async () => {
+    const board = await worker.fetch("https://links.i-gymyouth.org/c/solo");
+    assert.equal(board.status, 200);
+    assert.match(await board.text(), /Solo Chapter Board/);
+
+    const soloQr = await worker.fetch("https://links.i-gymyouth.org/qr/profile-solo.svg");
+    assert.equal(soloQr.status, 200);
+    assert.match(await soloQr.text(), /links\.i-gymyouth\.org\/c\/solo/);
+
+    const missingQr = await worker.fetch("https://links.i-gymyouth.org/qr/profile-nope-not-real.svg");
+    assert.equal(missingQr.status, 404);
+  });
+
   it("serves RSS and JSON Feed for the Link Blog", async () => {
     const rss = await worker.fetch("https://links.i-gymyouth.org/blog/rss.xml");
     assert.equal(rss.status, 200);
@@ -535,9 +567,17 @@ describe("GeoLinks Workerd SSR & Shortlink / QR Integration", () => {
 
     // Resolve 200 with an unsafe target: "events" is also a fallback slug,
     // but the authoritative unsafe answer must 404 without redirecting.
-    const eventsRes = await worker.fetch("https://links.i-gymyouth.org/s/events", { redirect: "manual" });
-    assert.equal(eventsRes.status, 404);
-    assert.equal(eventsRes.headers.get("location"), null);
+    // unsafeEvents flips the mock from its default 500-transport branch to
+    // the authoritative unsafe-200 branch (previously an unreachable
+    // duplicate slug check shadowed this scenario entirely).
+    unsafeEvents = true;
+    try {
+      const eventsRes = await worker.fetch("https://links.i-gymyouth.org/s/events", { redirect: "manual" });
+      assert.equal(eventsRes.status, 404);
+      assert.equal(eventsRes.headers.get("location"), null);
+    } finally {
+      unsafeEvents = false;
+    }
 
     await new Promise((r) => setTimeout(r, 50));
     assert.equal(hitSlugs.includes("join"), false);

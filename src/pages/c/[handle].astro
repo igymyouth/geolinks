@@ -1,7 +1,12 @@
 ---
 import Layout from "../../layouts/Layout.astro";
 import { getRuntimeEnv } from "../../lib/cf-env";
-import { extractDomain, fetchGeoLinksBundle, type GeoLinksBundle } from "../../lib/geohive";
+import {
+  extractDomain,
+  fetchGeoLinksBundle,
+  isKnownProfileHandle,
+  type GeoLinksBundle,
+} from "../../lib/geohive";
 import { FALLBACK_PROFILES } from "../../data/fallback-links";
 
 export const prerender = false;
@@ -24,11 +29,7 @@ const emptyBundle: GeoLinksBundle = {
 };
 const bundle = isValidHandle ? await fetchGeoLinksBundle(env, { profileHandle: handle }) : emptyBundle;
 
-const isKnownChapter =
-  isValidHandle &&
-  (handle === "global" ||
-    bundle.profiles.some((p) => p.handle === handle) ||
-    bundle.chapterStats.chapters.some((c) => c.code === handle));
+const isKnownChapter = isValidHandle && isKnownProfileHandle(bundle, handle);
 
 if (!isKnownChapter) {
   Astro.response.status = 404;
