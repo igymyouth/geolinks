@@ -5,7 +5,7 @@ const CSP_POLICY = [
   "script-src 'self' 'unsafe-inline'",
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
   "font-src 'self' https://fonts.gstatic.com",
-  "img-src 'self' data: blob: https://cdn.jsdelivr.net https://geohive.i-gymyouth.org",
+  "img-src 'self' data: blob: https://geohive.i-gymyouth.org",
   "connect-src 'self' https://cloudflareinsights.com",
   "frame-ancestors 'self'",
   "object-src 'none'",

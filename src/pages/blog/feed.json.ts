@@ -1,6 +1,6 @@
 import type { APIRoute } from "astro";
 import { getRuntimeEnv } from "../../lib/cf-env";
-import { fetchGeoLinksBundle, getPublicSiteOrigin } from "../../lib/geohive";
+import { fetchGeoLinksBundle, getPublicSiteOrigin, resolveSafeTargetUrl } from "../../lib/geohive";
 
 export const prerender = false;
 
@@ -16,17 +16,25 @@ export const GET: APIRoute = async ({ url }) => {
     feed_url: `${origin}/blog/feed.json`,
     description:
       "Curated Earth science links, chapter dispatches, and shortlinks backed by I-GYM GeoHive.",
-    items: bundle.blogPosts.map((post) => ({
-      id: post.id,
-      url: post.slug ? `${origin}/blog/${post.slug}` : post.url,
-      external_url: post.url,
-      title: post.title,
-      summary: post.summary,
-      content_text: post.bodyMd || post.summary,
-      date_published: post.publishedAt,
-      authors: post.authorName ? [{ name: post.authorName }] : undefined,
-      tags: post.tags,
-    })),
+    items: bundle.blogPosts.map((post) => {
+      const externalUrl = resolveSafeTargetUrl(post.url);
+      const parsedDate = new Date(post.publishedAt);
+      return {
+        id: post.id,
+        url: post.slug
+          ? `${origin}/blog/${post.slug}`
+          : externalUrl.startsWith("/")
+            ? `${origin}${externalUrl}`
+            : externalUrl,
+        external_url: externalUrl.startsWith("/") ? `${origin}${externalUrl}` : externalUrl,
+        title: post.title,
+        summary: post.summary,
+        content_text: post.bodyMd || post.summary,
+        ...(!Number.isNaN(parsedDate.getTime()) ? { date_published: parsedDate.toISOString() } : {}),
+        authors: post.authorName ? [{ name: post.authorName }] : undefined,
+        tags: post.tags,
+      };
+    }),
   };
 
   return Response.json(feed, {

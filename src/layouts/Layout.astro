@@ -15,6 +15,10 @@ const {
   description = "GeoLinks — Official link hub, shortlinks, and curated Earth science link blog for the International Geoscience Youth Movement (I-GYM), backed by GeoHive.",
   bannerText = "",
 } = Astro.props;
+const fullTitle = `${title} · GeoLinks · I-GYM`;
+const is404Page = Astro.response.status === 404;
+const canonicalPath = Astro.url.pathname.replace(/\/+$/, "") || "/";
+const canonicalUrl = is404Page ? "" : new URL(canonicalPath, Astro.url.origin).toString();
 ---
 <!doctype html>
 <html lang="en">
@@ -22,8 +26,16 @@ const {
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <title>{title} · GeoLinks · I-GYM</title>
+    {canonicalUrl && <link rel="canonical" href={canonicalUrl} />}
+    <title>{fullTitle}</title>
     <meta name="description" content={description} />
+    <meta property="og:title" content={fullTitle} />
+    <meta property="og:description" content={description} />
+    {canonicalUrl && <meta property="og:url" content={canonicalUrl} />}
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary" />
+    <meta name="twitter:title" content={fullTitle} />
+    <meta name="twitter:description" content={description} />
     <link rel="alternate" type="application/rss+xml" title="GeoLinks Link Blog (RSS)" href="/blog/rss.xml" />
     <link rel="alternate" type="application/feed+json" title="GeoLinks Link Blog (JSON Feed)" href="/blog/feed.json" />
 
