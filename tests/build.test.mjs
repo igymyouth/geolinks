@@ -189,7 +189,8 @@ describe("GeoLinks Workerd SSR & Shortlink / QR Integration", () => {
               title: "Mock Field Dispatch from GeoHive",
               url: "https://i-gymyouth.org/events/outreach",
               summary: "Annotated Earth science link dispatch.",
-              body_md: "Read more at [I-GYM Outreach](https://i-gymyouth.org/events/outreach).",
+              body_md:
+                "Read more at [I-GYM Outreach](https://i-gymyouth.org/events/outreach) — **annotated** links.\n\n- Field notes\n- Photos",
               category: "Outreach",
               tags: ["outreach", "fieldwork"],
               author_name: "GeoHive Editor",
@@ -371,6 +372,11 @@ describe("GeoLinks Workerd SSR & Shortlink / QR Integration", () => {
     assert.equal(perm.status, 200);
     const permHtml = await perm.text();
     assert.match(permHtml, /\/qr\/mock-short\.svg/);
+    // Full safe markdown: links still resolve through resolveSafeTargetUrl,
+    // and emphasis/lists render as HTML.
+    assert.match(permHtml, /href="https:\/\/i-gymyouth\.org\/events\/outreach"[^>]*>I-GYM Outreach<\/a>/);
+    assert.match(permHtml, /<strong>annotated<\/strong>/);
+    assert.match(permHtml, /<li>Field notes<\/li>/);
 
     // Hostile blog title/body render as inert escaped text, never live markup.
     const xssPerm = await worker.fetch("https://links.i-gymyouth.org/blog/xss-dispatch");
@@ -381,6 +387,7 @@ describe("GeoLinks Workerd SSR & Shortlink / QR Integration", () => {
     // title is neutralized by Astro attribute escaping (&quot;) — the raw
     // <script> text remaining inside quoted attribute values is inert.
     assert.doesNotMatch(xssHtml, /<script>alert\(10\)|href="javascript:/i);
+    assert.match(xssHtml, /&lt;script&gt;alert\(10\)&lt;\/script&gt;/);
     assert.match(xssHtml, /&lt;script&gt;alert\(9\)/);
     assert.match(xssHtml, /data-qr-title="&quot;>/);
 
